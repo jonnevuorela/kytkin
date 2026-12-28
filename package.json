@@ -1,0 +1,10 @@
+{
+  "name": "wolf-control",
+  "private": true,
+  "scripts": {
+    "dev:web": "pnpm --filter @wolf-control/web dev",
+    "build": "pnpm --filter @wolf-control/web build && pnpm --filter @wolf-control/desktop build:ui",
+    "typecheck": "pnpm -r typecheck",
+    "decky:build": "pnpm --filter @wolf-control/decky build"
+  }
+}

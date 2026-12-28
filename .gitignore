@@ -1,0 +1,26 @@
+# local configuration and secrets
+.env
+*.env
+!.env.example
+!deploy/wolf/wolf.env.example
+decky/config.json
+
+# build output
+/bin/
+/dist/
+/release/
+**/dist/
+**/release/
+*.AppImage
+*.zip
+*.tar.gz
+
+# dependencies
+node_modules/
+.pnpm-store/
+
+# editors and OS
+.DS_Store
+*.swp
+.idea/
+.vscode/

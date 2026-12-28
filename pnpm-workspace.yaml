@@ -1,0 +1,9 @@
+packages:
+  - client/core
+  - client/web
+  - client/desktop
+  - decky
+
+allowBuilds:
+  electron: true
+  esbuild: true
