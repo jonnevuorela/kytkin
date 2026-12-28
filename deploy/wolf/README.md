@@ -1,54 +1,103 @@
 # Wolf container
 
 This directory defines the headless streaming host for the gaming machine. The
-container layout follows the Games on Whales quickstart.
+layout follows the Games on Whales Wolf quickstart, with the udev rules stored
+in the repository so a new machine does not need to fetch them manually.
 
-## Before the first start
+## Install on the gaming machine
 
-1. Install the Wolf udev rules from the upstream repository:
+From the Kytkin checkout, run:
 
-   ```sh
-   sudo curl -fsSL https://raw.githubusercontent.com/games-on-whales/wolf/stable/85-wolf.rules \
-     -o /etc/udev/rules.d/85-wolf.rules
-   sudo udevadm control --reload-rules
-   sudo udevadm trigger
+```sh
+sudo scripts/install-wolf.sh --greetd   # omit --greetd on non-greetd desktops
+```
+
+This installs `/etc/kytkin/wolf/compose.yaml`, creates `/etc/kytkin/wolf.env`
+from the template if missing, installs
+`/etc/udev/rules.d/70-kytkin.rules` and `85-wolf.rules`, loads `uinput`/`uhid`
+and installs the Omarchy/greetd desktop-stop helper when requested.
+
+Edit `/etc/kytkin/wolf.env` and set:
+
+```sh
+WOLF_STEAM_LIBRARY=/home/<user>/.local/share/Steam
+WOLF_RENDER_NODE=/dev/dri/renderD128
+```
+
+Then configure the direct Steam Big Picture app and pair Moonlight **while the
+desktop is still running**:
+
+```sh
+sudo scripts/wolf-configure-steam.sh
+sudo scripts/wolf-pair.sh
+```
+
+`wolf-configure-steam.sh` writes `/etc/wolf/cfg/config.toml` (backup first) and
+adds a Gamescope Steam app directly to the default `moonlight-profile-id`
+profile, preserving paired clients/certificates. `wolf-pair.sh` starts Wolf
+without stopping the desktop and prints the pairing URL from Wolf's logs.
+
+## Pairing Moonlight
+
+1. In Moonlight: add the gaming PC address and start pairing. Moonlight shows a
+   4-digit PIN.
+2. `sudo scripts/wolf-pair.sh` (or `--url` if Wolf is already running and
+   pairing was started) prints a URL like:
+
+   ```
+   http://127.0.0.1:47989/pin/#<token>
    ```
 
-2. Verify the host has the devices Wolf needs:
+3. Open that URL in Chrome on the gaming PC and enter the PIN.
 
-   ```sh
-   ls -l /dev/dri/renderD128 /dev/uinput /dev/uhid
-   ```
+**Do not open port 47984 in a browser.** 47984 is the HTTPS port for paired
+Moonlight clients (client-certificate TLS) and returns TLS errors in a normal
+browser. Port 47989 HTTP is the pairing page. Pairing is stored in
+`/etc/wolf/cfg/config.toml` and survives restarts.
 
-3. Copy `wolf.env.example` to `wolf.env` and set the container tag, render node
-   and Steam library path for this machine. `wolf.env` is not committed.
+The physical monitor stays dark during STREAM: the local desktop is stopped and
+Wolf runs a headless virtual display streamed to Moonlight.
 
-4. Start the container:
+## Steam app and gamepad UI
 
-   ```sh
-   docker compose --env-file wolf.env up -d
-   ```
+The default Wolf config puts only Wolf UI and Test ball in the default profile;
+the stock Steam entry lives under the separate `user` profile and is reached
+through Wolf UI, which feels like a desktop session. `scripts/wolf-configure-steam.sh`
+adds a direct **Steam** app with:
 
-5. Pair Moonlight with the machine. Wolf logs a URL for entering the PIN.
-   The default ports are 47984/tcp, 47989/tcp, 47999/udp, 48010/tcp,
-   48100/udp and 48200/udp. Do not expose them to the public internet; use
-   Tailscale for remote access.
+- `RUN_GAMESCOPE=1` — fullscreen Gamescope session instead of Sway window manager
+- `STEAM_STARTUP_FLAGS=-bigpicture` — Steam Big Picture with gamepad navigation
+- a host Steam library mount from `WOLF_STEAM_LIBRARY/steamapps` to
+  `/home/retro/.steam/steam/steamapps`
 
-## Steam library
+`Wolf UI` and `Test ball` remain available as secondary apps. After editing the
+config, restart Wolf (or let `wolf-configure-steam.sh` restart a running Wolf).
+The first launch of an app can show a black screen while Wolf pulls its Docker
+image; watch `sudo docker logs -f wolf`. A streamed gamepad should not control
+the host desktop; this is handled by `85-wolf.rules`.
 
-The compose file bind-mounts the existing Steam library at the same path in the
-container. Configure the Steam app in the Wolf UI with the same mount so games
-use the host library instead of copying it. Adjust `WOLF_STEAM_LIBRARY` to the
-real path; nothing in the repository assumes a specific host layout.
+## Ports and network
+
+Default ports: `47984/tcp` HTTPS (paired clients), `47989/tcp` HTTP/pairing,
+`47999/udp` control, `48010/tcp` RTSP, `48100/udp` video, `48200/udp` audio.
+Keep them on a trusted LAN or Tailscale; do not expose them to the public
+internet.
+
+Useful commands:
+
+```sh
+sudo scripts/wolf-pair.sh --start-only
+sudo scripts/wolf-pair.sh --url
+sudo scripts/wolf-pair.sh --stop
+sudo docker logs --tail 100 wolf
+sudo ss -ltn | grep -E ':(47984|47989|48010)\b'
+```
 
 ## GPU notes
 
-The RX 9070 XT (RDNA4, Navi 48) uses the `amdgpu` driver and Mesa RADV inside
-the container. Before locking a Wolf image tag:
-
-- Start the container and check that Vulkan enumerates the GPU inside it.
-- Check `vainfo` for VA-API encoding support in the chosen image.
-- Verify Moonlight starts a session with the monitors disconnected or idle.
-
-The default render node is `/dev/dri/renderD128`. Multi-GPU hosts must set
-`WOLF_RENDER_NODE` explicitly.
+The default render node is `/dev/dri/renderD128`. On AMD (e.g. RDNA4/RX 9000)
+the image's VA-API pipeline works with the host render node. Multi-GPU hosts
+must set `WOLF_RENDER_NODE` explicitly and verify Vulkan/VA-API inside the
+container. NVIDIA hosts need the NVIDIA Container Toolkit; Gamescope may have
+driver-specific issues, in which case remove `RUN_GAMESCOPE=1` from the Steam
+app and test Sway (`RUN_SWAY=true`) as a fallback.

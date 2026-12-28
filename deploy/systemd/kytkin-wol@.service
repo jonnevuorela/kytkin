@@ -1,0 +1,11 @@
+[Unit]
+Description=Enable Wake-on-LAN on %I
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ethtool -s %I wol g
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

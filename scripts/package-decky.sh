@@ -9,6 +9,19 @@ OUT=${2:-"$ROOT/dist"}
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 
+[ -f "$ROOT/decky/dist/index.js" ] || {
+  echo "decky/dist/index.js is missing; run: pnpm --filter @kytkin/decky build" >&2
+  exit 1
+}
+if [ "${KYTKIN_ALLOW_STALE_DECKY:-0}" != "1" ]; then
+  for src in "$ROOT"/decky/src/*; do
+    if [ "$src" -nt "$ROOT/decky/dist/index.js" ]; then
+      echo "decky/dist is older than $src; run: pnpm --filter @kytkin/decky build" >&2
+      exit 1
+    fi
+  done
+fi
+
 mkdir -p "$STAGE/kytkin" "$OUT"
 OUT=$(cd "$OUT" && pwd)
 cp "$ROOT/decky/plugin.json" "$ROOT/decky/main.py" "$ROOT/decky/package.json" "$STAGE/kytkin/"

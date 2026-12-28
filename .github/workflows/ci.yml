@@ -53,11 +53,10 @@ jobs:
           python3 scripts/check-decky-zip.py dist-ci/kytkin-decky-v0.0.0.zip
       - name: Check shell scripts
         run: |
-          bash -n scripts/probe.sh
-          bash -n scripts/tpm-enroll.sh
-          bash -n scripts/package-decky.sh
-          bash -n scripts/publish-decky-store.sh
-          bash -n scripts/check-appimage.sh
+          for script in scripts/*.sh deploy/scripts/*.sh; do
+            echo "checking $script"
+            bash -n "$script"
+          done
 
   steamos:
     # Builds the real AppImage and validates it with the same checks the release

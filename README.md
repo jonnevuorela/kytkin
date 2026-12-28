@@ -2,11 +2,17 @@
 
 Self-hosted control plane for one Linux gaming machine and a homelab server.
 It owns the power state and GPU mode of the gaming machine (`DESKTOP`, `STREAM`,
-`LLM`, `SLEEP`), wakes it with Wake-on-LAN when needed, and streams
-OpenAI-compatible requests to a local Strata instance.
+`SLEEP`), wakes it with Wake-on-LAN when needed, and drives a headless Wolf +
+Moonlight streaming session. An optional OpenAI-compatible proxy for a local
+Strata instance is documented separately in [docs/llm-strata.md](docs/llm-strata.md).
 
 Everything is Linux only. Nothing here assumes a specific hostname, user, IP
 address or disk layout; device-specific values live in environment files.
+
+New here? Follow [docs/getting-started.md](docs/getting-started.md) for the
+streaming setup on Arch / CachyOS / Omarchy, [docs/troubleshooting.md](docs/troubleshooting.md)
+when something fails, and [docs/distros.md](docs/distros.md) for distribution
+details.
 
 ## Components
 
@@ -49,16 +55,25 @@ instance on the gaming machine. `deploy/wolf` is the only part that configures G
 Presence values: `SLEEP`, `WAKING`, `DESKTOP_ACTIVE`, `DESKTOP_IDLE`, `STREAM`,
 `LLM`, `GRACE_COUNTDOWN`, `MANUAL_HOLD`, `OFFLINE`, `ERROR`.
 
-- **Primary actions** (`Start stream`, `Start LLM`, `Sleep`) send
+- **Primary actions** (`Start stream`, `Sleep`, `Restart`, `Wake machine`) send
   `override: "none"`. A busy desktop or an active session is rejected with
   HTTP 409 and an exact reason, for example
-  `Desktop active · input 42 s ago · Steam running`.
+  `Desktop active · input 42 s ago · Steam running`. Optional `Start LLM` only
+  works when the Strata add-on is configured.
 - **Grace switch** shows a short countdown (5 seconds by default, set with
   `KYTKIN_GRACE_DURATION`). Moving the mouse or pressing a key on the machine,
   or pressing Cancel in the UI, cancels the switch and activates a 30 minute
   `MANUAL_HOLD` that blocks automatic and grace requests. Starting the grace
   period takes one click; there is no extra confirmation dialog in between.
-- **Return to desktop** is available while the machine is in `STREAM` or `LLM` (and while transitioning to either).
+- **Return to desktop** is available while the machine is in `STREAM` or `LLM`
+  (and while transitioning to either). On the gaming PC, hold `Esc` or gamepad
+  `Select` for `KYTKIN_ESCAPE_HOLD` (default 3 s) to leave STREAM locally.
+- **Failed transitions roll back**: if STREAM/LLM setup fails or is aborted,
+  the slave restores the desktop and the master adopts `DESKTOP` instead of
+  retrying the broken command forever.
+- **Moonlight pairing** happens in desktop mode on `http://<gaming-pc>:47989/pin/#...`
+  (from Wolf's logs), never on the paired-client HTTPS port 47984. See
+  `scripts/wolf-pair.sh` and [docs/getting-started.md](docs/getting-started.md).
 - **Hard override** is collapsed under *Override and recovery* in the UI. It
   needs an explicit acknowledgement checkbox and a 2 second hold-to-confirm
   gesture in the web client, or a destructive confirmation on the Deck.
@@ -148,7 +163,7 @@ and is meant to be reachable only on the private network.
 | `GET` | `/api/v1/events` | SSE: `status`, `history`, `timeline`, keep-alives |
 | `GET` | `/api/v1/timeline` | Event log (last 100 entries) |
 | `POST` | `/api/v1/mode` | `{mode: DESKTOP\|STREAM\|LLM, override: none\|grace\|hard, reason}` |
-| `POST` | `/api/v1/power` | `{action: suspend\|poweroff, override, reason}` |
+| `POST` | `/api/v1/power` | `{action: suspend\|poweroff\|reboot, override, reason}` |
 | `POST` | `/api/v1/override/cancel` | Cancel a grace countdown, activate manual hold |
 | `POST` | `/internal/slave/checkin` | Slave report, returns desired state and deadline |
 | `ANY` | `/v1/*` | Reverse proxy to Strata with LLM state arbitration |
@@ -161,38 +176,33 @@ HTTP 409 and leave the active session untouched. Responses stream with
 
 ## Deployment
 
-### Homelab server (master)
+The complete streaming setup is in [docs/getting-started.md](docs/getting-started.md).
+The short version on Arch / CachyOS / Omarchy:
 
 ```sh
-sudo useradd --system --home /var/lib/kytkin --shell /usr/sbin/nologin kytkin
-sudo install -m 0755 kytkin-master /usr/local/bin/kytkin-master
-sudo install -d -m 0750 /etc/kytkin
-sudo install -m 0640 /dev/null /etc/kytkin/master.env   # edit it
-sudo install -m 0644 deploy/systemd/kytkin-master.service /etc/systemd/system/
-sudo systemctl daemon-reload
+make build
+# homelab server:
+sudo scripts/install-master.sh --binary bin/kytkin-master --web-dir client/web/dist
+sudo editor /etc/kytkin/master.env          # from deploy/env/master.env.example
 sudo systemctl enable --now kytkin-master
+
+# gaming PC:
+sudo scripts/install-wolf.sh --greetd      # omit --greetd for GDM/SDDM/LightDM
+sudo editor /etc/kytkin/wolf.env            # WOLF_STEAM_LIBRARY, WOLF_RENDER_NODE
+sudo scripts/wolf-configure-steam.sh        # direct Steam Big Picture app
+sudo scripts/wolf-pair.sh                   # pair Moonlight in desktop mode
+sudo editor /etc/kytkin/slave.env           # from deploy/env/slave.env.example
+sudo scripts/install-slave.sh --binary bin/kytkin-slave
+sudo scripts/enable-wol.sh
+sudo scripts/doctor.sh --all
 ```
 
-For the web client, unpack `kytkin-web-v*.tar.gz` into `/usr/local/share/kytkin/web`
-and set `KYTKIN_WEB_DIR` to that directory. Bind the master to the Tailscale
-address (or localhost behind a reverse proxy on the tailnet).
-
-### Gaming machine (slave)
-
-Prerequisites: Docker, the Wolf udev rules (see `deploy/wolf/README.md`),
-`/dev/uinput` and `/dev/uhid`, and Wake-on-LAN enabled in BIOS and with
-`ethtool -s <iface> wol g`.
-
-```sh
-sudo install -m 0755 kytkin-slave /usr/local/bin/kytkin-slave
-sudo install -d -m 0750 /etc/kytkin
-sudo install -m 0640 /dev/null /etc/kytkin/slave.env    # edit it
-sudo install -m 0644 deploy/systemd/kytkin-slave.service /etc/systemd/system/
-sudo install -m 0644 deploy/udev/70-kytkin.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules && sudo udevadm trigger
-sudo systemctl daemon-reload
-sudo systemctl enable --now kytkin-slave
-```
+Environment templates are in `deploy/env/` (`master.env.example`,
+`slave.env.example`) and `deploy/wolf/wolf.env.example`. The unified annotated
+`.env.example` remains for development reference. Legacy `KYTKIN_KYTKIN_*` and
+`KYTKIN_WOLF_*` names are accepted as fallbacks for the STREAM settings;
+canonical names are `KYTKIN_STREAM_READY_ADDR`, `KYTKIN_STREAM_UP_CMD` and
+`KYTKIN_STREAM_DOWN_CMD`.
 
 The slave runs as root because it reads `/dev/input/event*` without grabbing
 devices and invokes `loginctl`, `systemctl`, Docker and the configured
@@ -203,33 +213,46 @@ transition commands. A typical transition:
   (or a configured key such as gamepad Select) for `KYTKIN_ESCAPE_HOLD`
   (default 3 seconds) on the machine to escape the stream and return to the
   desktop. The slave reports the escape to the master, which adopts `DESKTOP`.
-- `LLM`: terminate the desktop session, start Strata with
-  `KYTKIN_STRATA_START_CMD`, wait until `GET $KYTKIN_STRATA_URL/v1/models` returns 200.
-- `DESKTOP`: stop Wolf or Strata, optionally run `KYTKIN_DESKTOP_START_CMD`; the
-  display manager is expected to bring the local session back.
+- `DESKTOP`: stop Wolf (and optional Strata), optionally run
+  `KYTKIN_DESKTOP_START_CMD`; the display manager is expected to bring the local
+  session back.
 - `SLEEP`: report `SLEEP` to the master first, then run `systemctl suspend`,
   `systemctl poweroff` or `systemctl reboot`. After resume or reboot the agent
-  reports `DESKTOP`.
+  reports `DESKTOP` and the master adopts it.
+- Optional `LLM`: see [docs/llm-strata.md](docs/llm-strata.md).
+
+### Maintenance scripts
+
+| Script | Purpose |
+| --- | --- |
+| `scripts/install-master.sh` | Install master binary, systemd unit, web and Decky store |
+| `scripts/install-slave.sh` | Install slave binary atomically, systemd, udev, modules |
+| `scripts/install-wolf.sh` | Install Wolf compose, env template, udev rules |
+| `scripts/wolf-configure-steam.sh` | Add direct Gamescope Steam app to Moonlight profile |
+| `scripts/wolf-pair.sh` | Start Wolf in desktop mode and print pairing URL |
+| `scripts/enable-wol.sh` | Enable WoL and install persistent `kytkin-wol@.service` |
+| `scripts/tpm-enroll.sh` | Enroll TPM2 token (PCR 7) for LUKS |
+| `scripts/enable-tpm-unlock.sh` | Add TPM token plugin/libs to initramfs and rebuild |
+| `scripts/doctor.sh` | Read-only PASS/WARN/FAIL diagnostics |
+| `scripts/publish-decky-store.sh` | Build and publish Decky custom store files |
 
 ### LUKS and Wake-on-LAN
 
-If the root filesystem is encrypted, the machine cannot finish booting after a
-Wake-on-LAN until the volume is unlocked. On hardware with Secure Boot, TPM2
-and `systemd-cryptenroll`, enroll a TPM2 key with PCR 7 and tell the boot chain
-to use it (`tpm2-device=auto` in `/etc/crypttab` or `rd.luks.options`).
-`scripts/tpm-enroll.sh` lists the LUKS devices and performs the enrollment with
-`--apply`; it keeps the passphrase as fallback. On Omarchy's busybox initramfs,
-run `sudo scripts/enable-tpm-unlock.sh` afterwards to add the cryptsetup TPM2
-token plugin and TSS libraries to the initramfs and rebuild the boot image.
-Test a reboot before relying on unattended wake. A hashed passphrase cannot
-unlock LUKS; the choices are a TPM or keyfile, or entering the passphrase over
-a network unlock service.
+If the root filesystem is encrypted, a suspended machine wakes without disk
+unlock, but a powered-off machine needs TPM2/keyfile or manual unlock before it
+can finish booting after Wake-on-LAN. Enroll a TPM2 key with
+`sudo scripts/tpm-enroll.sh --apply`, then run
+`sudo scripts/enable-tpm-unlock.sh` to add the cryptsetup TPM2 token plugin and
+TSS libraries to the initramfs and rebuild the boot image. The passphrase stays
+as fallback. Test one reboot before relying on unattended wake.
 
 ### Releases
 
-Every push to `main` is versioned per component by Release Please. Tags are
-`<component>-v<version>`, for example `master-v0.2.0` and `client-v0.2.0` (versions stay below 1.0 until the first working release).
-Download assets from the repository Releases page. Release assets:
+While pre-1.0, deploy from a checkout with the scripts above; do not create tags
+or releases until the first working version is confirmed. The release workflow
+(kept below for later use) versions components per Release Please; tags are
+`<component>-v<version>`, for example `master-v0.2.0` and `client-v0.2.0`.
+Release assets:
 
 | Target | Asset | Install |
 | --- | --- | --- |
@@ -260,9 +283,12 @@ Set that store URL once in Decky Loader settings (Store -> Custom). To publish
 a new plugin build:
 
 ```sh
-scripts/publish-decky-store.sh 0.1.1 http://<master>:<port>/decky/kytkin-decky.zip
-scp dist/decky-store/{index.json,versions.json,kytkin-decky.zip} root@<master>:/usr/local/share/kytkin/decky/
+scripts/publish-decky-store.sh 0.1.4 http://<master>:<port>/decky/kytkin-decky.zip
+sudo scripts/install-master.sh --decky-dir dist/decky-store --no-restart
 ```
+
+`publish-decky-store.sh` rebuilds the Decky bundle before packaging so a stale
+`decky/dist` is never shipped.
 
 Decky Loader then shows the update for the installed Kytkin plugin. The plugin
 version comes from the packaged `package.json`; bump it when publishing an

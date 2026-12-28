@@ -1,0 +1,258 @@
+#!/usr/bin/env bash
+# Add or update a direct Steam Big Picture (Gamescope) app in Wolf's default
+# Moonlight profile. Existing config, paired_clients, certificates and other
+# profiles are preserved; a timestamped backup is written first.
+set -euo pipefail
+
+CONFIG=${KYTKIN_WOLF_CONFIG:-/etc/wolf/cfg/config.toml}
+WOLF_ENV=${KYTKIN_WOLF_ENV:-/etc/kytkin/wolf.env}
+COMPOSE=${KYTKIN_WOLF_COMPOSE:-/etc/kytkin/wolf/compose.yaml}
+STEAM_LIBRARY=${KYTKIN_STEAM_LIBRARY:-}
+RESTART=1
+DRY_RUN=0
+
+usage() {
+  cat <<'EOF'
+Usage: sudo scripts/wolf-configure-steam.sh [--steam-library PATH]
+                                            [--config PATH] [--dry-run]
+                                            [--no-restart]
+
+Adds a direct "Steam" app using Gamescope and Steam Big Picture to the
+moonlight-profile-id profile in /etc/wolf/cfg/config.toml. Other profiles,
+paired clients and certificates are left untouched.
+
+HOST can be set with --steam-library or KYTKIN_STEAM_LIBRARY. If omitted, the
+script reads WOLF_STEAM_LIBRARY from /etc/kytkin/wolf.env and finally looks for
+/home/*/.local/share/Steam/steamapps. HOST/steamapps is mounted as
+/home/retro/.steam/steam/steamapps inside the Steam container.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --steam-library)
+      [ "$#" -ge 2 ] || { echo "--steam-library needs a path" >&2; exit 2; }
+      STEAM_LIBRARY=$2
+      shift 2
+      ;;
+    --config)
+      [ "$#" -ge 2 ] || { echo "--config needs a path" >&2; exit 2; }
+      CONFIG=$2
+      shift 2
+      ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    --no-restart) RESTART=0; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
+  esac
+done
+
+[ "$(id -u)" -eq 0 ] || { echo "run as root: sudo $0 $*" >&2; exit 1; }
+command -v python3 >/dev/null 2>&1 || { echo "python3 is required" >&2; exit 1; }
+
+if [ -z "$STEAM_LIBRARY" ] && [ -r "$WOLF_ENV" ]; then
+  STEAM_LIBRARY=$(awk -F= '/^[[:space:]]*WOLF_STEAM_LIBRARY=/{sub(/^[^=]*=/, ""); print; exit}' "$WOLF_ENV" | tr -d '"\r' | xargs || true)
+fi
+if [ -z "$STEAM_LIBRARY" ]; then
+  for candidate in /home/*/.local/share/Steam; do
+    [ -d "$candidate/steamapps" ] || continue
+    STEAM_LIBRARY=$candidate
+    break
+  done
+fi
+
+STEAMAPPS=""
+if [ -n "$STEAM_LIBRARY" ]; then
+  if [ -d "$STEAM_LIBRARY/steamapps" ]; then
+    STEAMAPPS="$STEAM_LIBRARY/steamapps"
+  else
+    STEAMAPPS=$STEAM_LIBRARY
+  fi
+  if [ ! -d "$STEAMAPPS" ]; then
+    echo "warning: Steam library directory does not exist: $STEAMAPPS" >&2
+    echo "         continuing without the host Steam library mount" >&2
+    STEAMAPPS=""
+  fi
+fi
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "==> preview $CONFIG (Steam library: ${STEAMAPPS:-host default})" >&2
+else
+  echo "==> configuring $CONFIG (Steam library: ${STEAMAPPS:-host default})"
+fi
+
+python3 - "$CONFIG" "$STEAMAPPS" "$DRY_RUN" <<'PY'
+import datetime
+import json
+import os
+import shutil
+import sys
+import uuid
+
+config_path, steamapps, dry_run = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
+try:
+    import tomllib
+except ImportError:
+    tomllib = None
+
+def q(value):
+    if "'" not in value and "\n" not in value:
+        return "'" + value + "'"
+    return json.dumps(value)
+
+base = '''{
+  "HostConfig": {
+    "IpcMode": "host",
+    "CapAdd": ["SYS_ADMIN", "SYS_NICE", "SYS_PTRACE", "NET_RAW", "MKNOD", "NET_ADMIN"],
+    "SecurityOpt": ["seccomp=unconfined", "apparmor=unconfined"],
+    "Ulimits": [{"Name":"nofile", "Hard":10240, "Soft":10240}],
+    "Privileged": false,
+    "DeviceCgroupRules": ["c 13:* rmw", "c 244:* rmw"]
+  }
+}'''
+
+mounts = "[]"
+if steamapps:
+    mounts = "[\n            " + q(steamapps + ":/home/retro/.steam/steam/steamapps:rw") + ",\n        ]"
+
+app_block = f"""    # kytkin-steam-begin (managed by scripts/wolf-configure-steam.sh)
+    [[profiles.apps]]
+    icon_png_path = 'https://games-on-whales.github.io/wildlife/apps/steam/assets/icon.png'
+    start_virtual_compositor = true
+    title = 'Steam'
+
+        [profiles.apps.runner]
+        base_create_json = '''{base}'''
+        devices = []
+        env = [
+            'PROTON_LOG=1',
+            'RUN_GAMESCOPE=1',
+            'STEAM_STARTUP_FLAGS=-bigpicture',
+            'GOW_REQUIRED_DEVICES=/dev/input/* /dev/dri/* /dev/nvidia*'
+        ]
+        image = 'ghcr.io/games-on-whales/steam:fedora'
+        mounts = {mounts}
+        name = 'WolfSteam'
+        ports = []
+        type = 'docker'
+    # kytkin-steam-end
+"""
+
+def default_profile_text():
+    return f"""# Written by Kytkin scripts/wolf-configure-steam.sh
+config_version = 7
+hostname = 'Wolf'
+uuid = {q(str(uuid.uuid4()))}
+paired_clients = []
+
+[[profiles]]
+id = 'moonlight-profile-id'
+
+{app_block}
+    [[profiles.apps]]
+    icon_png_path = 'https://raw.githubusercontent.com/games-on-whales/wolf/refs/heads/stable/docs/images/test_ball_icon.png'
+    start_audio_server = false
+    start_virtual_compositor = false
+    title = 'Test ball'
+
+        [profiles.apps.audio]
+        source = 'audiotestsrc wave=ticks is-live=true'
+
+        [profiles.apps.runner]
+        run_cmd = "sh -c \\"while :; do echo 'running...'; sleep 10; done\\""
+        type = 'process'
+
+        [profiles.apps.video]
+        source = '''videotestsrc pattern=ball flip=true is-live=true !
+video/x-raw, framerate={{fps}}/1
+'''
+"""
+
+existing = os.path.exists(config_path)
+if existing:
+    with open(config_path, encoding="utf-8") as fh:
+        text = fh.read()
+    begin = "# kytkin-steam-begin"
+    end = "# kytkin-steam-end"
+    if begin in text and end in text:
+        before, rest = text.split(begin, 1)
+        _, after = rest.split(end, 1)
+        # Keep the indentation/newline before the marker.
+        before = before.rstrip("\n") + "\n"
+        if after.startswith("\n"):
+            after = after[1:]
+        new_text = before + app_block + after
+    else:
+        lines = text.splitlines(keepends=True)
+        insert_at = None
+        for i, line in enumerate(lines):
+            if line.strip() == "id = 'moonlight-profile-id'" or line.strip() == 'id = "moonlight-profile-id"':
+                insert_at = i + 1
+                break
+        if insert_at is None:
+            suffix = "\n[[profiles]]\nid = 'moonlight-profile-id'\n\n" + app_block
+            new_text = text.rstrip("\n") + "\n" + suffix
+        else:
+            lines.insert(insert_at, "\n" + app_block)
+            new_text = "".join(lines)
+else:
+    new_text = default_profile_text()
+
+if tomllib is not None:
+    try:
+        parsed = tomllib.loads(new_text)
+    except Exception as exc:
+        sys.exit(f"refusing to write invalid TOML: {exc}")
+    profiles = parsed.get("profiles") or []
+    default_profile = next((p for p in profiles if p.get("id") == "moonlight-profile-id"), None)
+    if not default_profile or not any(a.get("title") == "Steam" for a in default_profile.get("apps", [])):
+        sys.exit("generated config has no Steam app in moonlight-profile-id profile")
+
+if dry_run:
+    sys.stdout.write(new_text)
+    sys.exit(0)
+
+os.makedirs(os.path.dirname(config_path), exist_ok=True)
+if existing:
+    stamp = datetime.datetime.now().strftime("%Y%m%d%H%M%S")
+    backup = f"{config_path}.bak-{stamp}"
+    shutil.copy2(config_path, backup)
+    print(f"backup: {backup}")
+
+tmp = config_path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as fh:
+    fh.write(new_text)
+if existing:
+    shutil.copymode(config_path, tmp)
+else:
+    os.chmod(tmp, 0o644)
+os.replace(tmp, config_path)
+print(f"wrote {config_path} (Steam library mount: {steamapps or 'none'})")
+PY
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  exit 0
+fi
+
+if [ -n "$STEAMAPPS" ]; then
+  owner=$(stat -c '%u:%g' "$STEAMAPPS" 2>/dev/null || true)
+  if [ "$owner" != "1000:1000" ]; then
+    echo "note: $STEAMAPPS is owned by ${owner:-unknown}; Wolf's Steam container expects uid:gid 1000:1000" >&2
+  fi
+fi
+
+if [ "$RESTART" -eq 1 ] && command -v docker >/dev/null 2>&1 && [ -f "$COMPOSE" ] && [ -f "$WOLF_ENV" ]; then
+  if [ "$(docker inspect -f '{{.State.Running}}' wolf 2>/dev/null || true)" = "true" ]; then
+    echo "==> restarting Wolf to load the new config"
+    docker compose --env-file "$WOLF_ENV" -f "$COMPOSE" restart wolf
+    for _ in $(seq 1 30); do
+      if curl -s -o /dev/null --max-time 1 http://127.0.0.1:47989/ 2>/dev/null; then
+        echo "Wolf restarted and listens on HTTP 47989."
+        break
+      fi
+      sleep 1
+    done
+  else
+    echo "Wolf is not running; start it with: sudo scripts/wolf-pair.sh"
+  fi
+fi

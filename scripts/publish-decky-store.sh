@@ -15,6 +15,12 @@ OUT=${3:-"$ROOT/dist/decky-store"}
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 
+if command -v pnpm >/dev/null 2>&1; then
+  (cd "$ROOT" && pnpm --filter @kytkin/decky build >/dev/null)
+else
+  echo "warning: pnpm not found; packaging existing decky/dist" >&2
+fi
+
 "$ROOT/scripts/package-decky.sh" "$VERSION" "$OUT" >/dev/null
 ZIP="$OUT/kytkin-decky-v${VERSION}.zip"
 HASH=$(sha256sum "$ZIP" | awk '{print $1}')
