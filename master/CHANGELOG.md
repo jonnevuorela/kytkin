@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.2](https://github.com/jonnevuorela/wolf-control/compare/master-v1.0.1...master-v1.0.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **master:** exit cleanly on SIGTERM in non-mock mode ([3408409](https://github.com/jonnevuorela/wolf-control/commit/3408409d12759fd02291e243e40ab83531804b4c))
+
 ## [1.0.1](https://github.com/jonnevuorela/wolf-control/compare/master-v1.0.0...master-v1.0.1) (2026-12-28)
 
 
