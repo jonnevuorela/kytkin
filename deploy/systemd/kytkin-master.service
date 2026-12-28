@@ -1,14 +1,14 @@
 [Unit]
-Description=Wolf Control master
+Description=Kytkin master
 After=network-online.target tailscaled.service
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=wolf-control
-Group=wolf-control
-EnvironmentFile=/etc/wolf-control/master.env
-ExecStart=/usr/local/bin/wolf-master
+User=kytkin
+Group=kytkin
+EnvironmentFile=/etc/kytkin/master.env
+ExecStart=/usr/local/bin/kytkin-master
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=true

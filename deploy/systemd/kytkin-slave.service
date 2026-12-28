@@ -1,5 +1,5 @@
 [Unit]
-Description=Wolf Control slave agent
+Description=Kytkin slave agent
 After=network-online.target docker.service
 Wants=network-online.target
 
@@ -7,11 +7,11 @@ Wants=network-online.target
 Type=simple
 # The agent reads /dev/input/event*, calls loginctl and runs the configured
 # transition commands, so it runs as root with only its own runtime directory.
-EnvironmentFile=/etc/wolf-control/slave.env
-ExecStart=/usr/local/bin/wolf-slave
+EnvironmentFile=/etc/kytkin/slave.env
+ExecStart=/usr/local/bin/kytkin-slave
 Restart=always
 RestartSec=2
-RuntimeDirectory=wolf-control
+RuntimeDirectory=kytkin
 RuntimeDirectoryMode=0750
 
 [Install]
