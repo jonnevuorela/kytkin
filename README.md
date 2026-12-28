@@ -294,6 +294,14 @@ Decky Loader then shows the update for the installed Kytkin plugin. The plugin
 version comes from the packaged `package.json`; bump it when publishing an
 update.
 
+The plugin also has a **Check for updates** row under Plugin. It queries GitHub
+for the newest stable `decky-v*` release (default repository
+`jonnevuorela/kytkin`, override with `KYTKIN_UPDATE_REPO` or `update_repo` in
+the plugin's `config.json`), compares it with the installed `package.json`
+version, and offers to download the release ZIP into `~/Downloads` or open the
+release page in the Steam browser. No release is reported until a `decky-v*`
+GitHub release is actually published.
+
 ## Development
 
 ```sh

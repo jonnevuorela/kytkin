@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 import subprocess
 import urllib.error
 import urllib.request
@@ -9,6 +10,150 @@ from typing import Any
 import decky
 
 PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_UPDATE_REPO = "jonnevuorela/kytkin"
+
+
+def _update_repo() -> str:
+    repo = os.environ.get("KYTKIN_UPDATE_REPO", "").strip()
+    if not repo:
+        try:
+            with open(os.path.join(PLUGIN_DIR, "config.json"), encoding="utf-8") as fh:
+                repo = str(json.load(fh).get("update_repo", "")).strip()
+        except (OSError, ValueError):
+            repo = ""
+    return repo or DEFAULT_UPDATE_REPO
+
+
+def _plugin_version() -> str:
+    try:
+        with open(os.path.join(PLUGIN_DIR, "package.json"), encoding="utf-8") as fh:
+            return str(json.load(fh).get("version", "0.0.0")).strip() or "0.0.0"
+    except (OSError, ValueError):
+        return "0.0.0"
+
+
+def _version_key(value: str) -> tuple[int, ...]:
+    nums = [int(part) for part in re.findall(r"\d+", value)[:4]]
+    while len(nums) < 4:
+        nums.append(0)
+    return tuple(nums)
+
+
+def _github_headers() -> dict[str, str]:
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": f"kytkin-decky/{_plugin_version()}",
+    }
+    token = os.environ.get("KYTKIN_GITHUB_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
+def _find_update() -> dict[str, Any]:
+    current = _plugin_version()
+    repo = _update_repo()
+    api = f"https://api.github.com/repos/{repo}/releases?per_page=50"
+    req = urllib.request.Request(api, headers=_github_headers())
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            releases = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        detail = err.read().decode("utf-8", "replace")[:200]
+        return {"ok": False, "current_version": current, "error": f"GitHub API HTTP {err.code}: {detail}"}
+    except Exception as err:
+        return {"ok": False, "current_version": current, "error": str(err)}
+
+    if not isinstance(releases, list):
+        return {"ok": False, "current_version": current, "error": "GitHub returned an unexpected response"}
+
+    candidates = []
+    for rel in releases:
+        if not isinstance(rel, dict) or rel.get("draft") or rel.get("prerelease"):
+            continue
+        tag = str(rel.get("tag_name", ""))
+        match = re.match(r"^decky-v(.+)$", tag)
+        if not match:
+            continue
+        version = match.group(1).lstrip("v")
+        assets = rel.get("assets") if isinstance(rel.get("assets"), list) else []
+        asset = next(
+            (
+                a
+                for a in assets
+                if isinstance(a, dict)
+                and str(a.get("name", "")).startswith("kytkin-decky-")
+                and str(a.get("name", "")).endswith(".zip")
+            ),
+            None,
+        )
+        candidates.append((_version_key(version), version, rel, asset))
+
+    if not candidates:
+        return {
+            "ok": True,
+            "current_version": current,
+            "latest_version": None,
+            "has_update": False,
+            "message": "No Decky release (decky-v*) published on GitHub yet",
+        }
+
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    _, latest, rel, asset = candidates[0]
+    return {
+        "ok": True,
+        "current_version": current,
+        "latest_version": latest,
+        "has_update": _version_key(latest) > _version_key(current),
+        "tag_name": rel.get("tag_name"),
+        "html_url": rel.get("html_url"),
+        "asset_name": asset.get("name") if asset else None,
+        "asset_url": asset.get("browser_download_url") if asset else None,
+    }
+
+
+def _download_update(url: str, filename: str) -> dict[str, Any]:
+    repo = _update_repo()
+    if not isinstance(url, str) or not url.startswith(f"https://github.com/{repo}/releases/download/"):
+        return {"ok": False, "error": "update URL is not a Kytkin GitHub release asset"}
+    safe_name = os.path.basename(str(filename or "kytkin-decky-update.zip"))
+    if not safe_name.endswith(".zip"):
+        safe_name += ".zip"
+    download_dir = os.environ.get("KYTKIN_DOWNLOAD_DIR", "").strip()
+    if not download_dir:
+        download_dir = "/home/deck/Downloads" if os.path.isdir("/home/deck/Downloads") else os.path.expanduser("~/Downloads")
+    try:
+        os.makedirs(download_dir, exist_ok=True)
+        target = os.path.join(download_dir, safe_name)
+        tmp = target + ".part"
+        req = urllib.request.Request(url, headers={"User-Agent": _github_headers()["User-Agent"]})
+        with urllib.request.urlopen(req, timeout=60) as resp, open(tmp, "wb") as fh:
+            while True:
+                chunk = resp.read(64 * 1024)
+                if not chunk:
+                    break
+                fh.write(chunk)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, target)
+        return {"ok": True, "path": target, "name": safe_name}
+    except Exception as err:
+        return {"ok": False, "error": str(err)}
+
+
+def _open_release(url: str) -> dict[str, Any]:
+    repo = _update_repo()
+    if not isinstance(url, str) or not url.startswith(f"https://github.com/{repo}/releases"):
+        return {"ok": False, "error": "not a Kytkin release URL"}
+    try:
+        subprocess.Popen(
+            ["steam", f"steam://openurl/{url}"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return {"ok": True}
+    except OSError as err:
+        return {"ok": False, "error": str(err)}
 
 
 def _moonlight_appid() -> str:
@@ -69,3 +214,15 @@ class Plugin:
         except OSError as err:
             return {"ok": False, "error": str(err)}
         return {"ok": True}
+
+    async def check_update(self) -> dict[str, Any]:
+        """Return the newest decky-v* GitHub release and compare it to this plugin."""
+        return await asyncio.to_thread(_find_update)
+
+    async def download_update(self, url: str, filename: str) -> dict[str, Any]:
+        """Download a verified Kytkin release ZIP to ~/Downloads."""
+        return await asyncio.to_thread(_download_update, url, filename)
+
+    async def open_update_page(self, url: str) -> dict[str, Any]:
+        """Open a Kytkin GitHub release page in the Steam browser."""
+        return await asyncio.to_thread(_open_release, url)

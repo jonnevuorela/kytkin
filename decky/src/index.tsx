@@ -38,11 +38,34 @@ interface ProxyResult {
   error?: string;
 }
 
+interface UpdateResult {
+  ok: boolean;
+  current_version?: string;
+  latest_version?: string | null;
+  has_update?: boolean;
+  tag_name?: string;
+  html_url?: string;
+  asset_name?: string;
+  asset_url?: string;
+  message?: string;
+  error?: string;
+}
+
+interface DownloadResult {
+  ok: boolean;
+  path?: string;
+  name?: string;
+  error?: string;
+}
+
 // Decky's CEF page is https://steamloopback.host, so direct browser fetches
 // to the plain-HTTP master are blocked as mixed content. Route REST through
 // the thin Python backend instead.
 const launchMoonlight = callable<[], MoonlightResult>('launch_moonlight');
 const proxyCall = callable<[string, string, string, string, string], ProxyResult>('proxy');
+const checkUpdate = callable<[], UpdateResult>('check_update');
+const downloadUpdate = callable<[string, string], DownloadResult>('download_update');
+const openUpdatePage = callable<[string], MoonlightResult>('open_update_page');
 
 class DeckyApiError extends Error {
   status: number;
@@ -128,7 +151,8 @@ type IconName =
   | 'close'
   | 'shield'
   | 'check'
-  | 'chip';
+  | 'chip'
+  | 'update';
 
 function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
   const common = {
@@ -246,6 +270,13 @@ function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
           <rect x="7" y="7" width="10" height="10" rx="2" />
           <path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4" />
           <circle cx="12" cy="12" r="2" />
+        </svg>
+      );
+    case 'update':
+      return (
+        <svg {...common}>
+          <path d="M20 12a8 8 0 0 1-14.2 4.9M4 12a8 8 0 0 1 14.2-4.9" />
+          <path d="M20 4v5h-5M4 20v-5h5" />
         </svg>
       );
   }
@@ -646,6 +677,8 @@ function KytkinDeckyApp() {
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [updateText, setUpdateText] = useState('Check GitHub for the latest Decky release');
 
   useEffect(() => {
     if (!cfg) return;
@@ -808,6 +841,89 @@ function KytkinDeckyApp() {
       if (!result.ok) setError(result.error ?? 'Could not launch Moonlight');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not launch Moonlight');
+    }
+  };
+
+  const openRelease = async (url: string) => {
+    try {
+      const result = await openUpdatePage(url);
+      if (!result.ok) setError(result.error ?? 'Could not open the GitHub release page');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not open the GitHub release page');
+    }
+  };
+
+  const downloadUpdateAsset = async (url: string, filename: string) => {
+    if (updateBusy) return;
+    setUpdateBusy(true);
+    setError(null);
+    try {
+      const result = await downloadUpdate(url, filename);
+      if (!result.ok) {
+        setUpdateText('Update download failed');
+        setError(result.error ?? 'Update download failed');
+        return;
+      }
+      const path = result.path ?? filename;
+      setUpdateText(`Downloaded ${result.name ?? filename} to ${path}`);
+      showModal(
+        <ConfirmModal
+          strTitle="Update downloaded"
+          strDescription={`Saved to ${path}. Install it from Decky Loader → Developer → Install from ZIP.`}
+          strOKButtonText="OK"
+          bAlertDialog
+          onOK={() => undefined}
+        />,
+      );
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Update download failed';
+      setUpdateText('Update download failed');
+      setError(message);
+    } finally {
+      setUpdateBusy(false);
+    }
+  };
+
+  const checkForUpdates = async () => {
+    if (updateBusy) return;
+    setUpdateBusy(true);
+    setError(null);
+    setUpdateText('Checking GitHub releases…');
+    try {
+      const result = await checkUpdate();
+      if (!result.ok) {
+        setUpdateText('Update check failed');
+        setError(result.error ?? 'Update check failed');
+        return;
+      }
+      const current = result.current_version ?? '?';
+      if (result.has_update && result.latest_version) {
+        const latest = result.latest_version;
+        setUpdateText(`v${latest} available · installed v${current}`);
+        const assetUrl = result.asset_url;
+        const assetName = result.asset_name ?? `kytkin-decky-v${latest}.zip`;
+        showModal(
+          <ConfirmModal
+            strTitle={`Update v${latest} available`}
+            strDescription={`Installed v${current}. ${assetUrl ? `Download ${assetName} to ~/Downloads and install it from Decky Loader → Developer → Install from ZIP.` : 'Open the GitHub release page to download the latest ZIP.'}`}
+            strOKButtonText={assetUrl ? 'Download ZIP' : 'Open release'}
+            strCancelButtonText="Later"
+            onOK={() => {
+              if (assetUrl) void downloadUpdateAsset(assetUrl, assetName);
+              else if (result.html_url) void openRelease(result.html_url);
+            }}
+          />,
+        );
+      } else if (result.latest_version) {
+        setUpdateText(`Up to date · installed v${current}, latest v${result.latest_version}`);
+      } else {
+        setUpdateText(`${result.message ?? 'No Decky release found'} · installed v${current}`);
+      }
+    } catch (e) {
+      setUpdateText('Update check failed');
+      setError(e instanceof Error ? e.message : 'Update check failed');
+    } finally {
+      setUpdateBusy(false);
     }
   };
 
@@ -1041,6 +1157,18 @@ function KytkinDeckyApp() {
               setToken(cfg.token);
               setEditing(true);
             }}
+          />
+        </PanelSectionRow>
+      </PanelSection>
+
+      <PanelSection title="Plugin">
+        <PanelSectionRow>
+          <ActionButton
+            label={updateBusy ? 'Checking for updates…' : 'Check for updates'}
+            description={updateText}
+            icon="update"
+            disabled={updateBusy}
+            onClick={() => void checkForUpdates()}
           />
         </PanelSectionRow>
       </PanelSection>
