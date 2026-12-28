@@ -37,5 +37,6 @@
       "component": "deploy",
       "release-type": "simple"
     }
-  }
+  },
+  "pull-request-header": "Release PR"
 }
