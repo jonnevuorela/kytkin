@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { callable, definePlugin } from '@decky/api';
 import {
   ButtonItem,
@@ -10,8 +10,6 @@ import {
   showModal,
 } from '@decky/ui';
 import {
-  ApiClient,
-  ApiError,
   PRESENCE_LABEL,
   formatTime,
   phaseLabel,
@@ -29,7 +27,50 @@ interface MoonlightResult {
   error?: string;
 }
 
+interface ProxyResult {
+  ok: boolean;
+  status?: number;
+  body?: string;
+  error?: string;
+}
+
+// Decky's CEF page is https://steamloopback.host, so direct browser fetches
+// to the plain-HTTP master are blocked as mixed content. Route REST through
+// the thin Python backend instead.
 const launchMoonlight = callable<[], MoonlightResult>('launch_moonlight');
+const proxyCall = callable<[string, string, string, string, string], ProxyResult>('proxy');
+
+class DeckyApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'DeckyApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function apiRequest(cfg: ClientConfig, method: string, path: string, body?: unknown): Promise<unknown> {
+  const res = await proxyCall(method, cfg.baseUrl, cfg.token, path, body === undefined ? '' : JSON.stringify(body));
+  if (!res.ok) throw new DeckyApiError(0, 'network', res.error ?? 'Master unreachable');
+  const status = res.status ?? 0;
+  const text = res.body ?? '';
+  if (status < 200 || status >= 300) {
+    let code = 'error';
+    let message = text.trim() || `Request failed (HTTP ${status})`;
+    try {
+      const data = JSON.parse(text) as { code?: string; message?: string };
+      if (typeof data.code === 'string') code = data.code;
+      if (typeof data.message === 'string') message = data.message;
+    } catch {
+      // not JSON
+    }
+    throw new DeckyApiError(status, code, message);
+  }
+  return text ? JSON.parse(text) : null;
+}
 
 interface Conflict {
   kind: 'mode' | 'power';
@@ -81,21 +122,37 @@ function KytkinDeckyApp() {
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
-  const client = useMemo(() => (cfg ? new ApiClient(cfg) : null), [cfg]);
-
   useEffect(() => {
-    if (!client) return;
+    if (!cfg) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     setStatus(null);
     setConflict(null);
     setError(null);
     setConnection('connecting');
-    return client.subscribe({
-      onStatus: (next) => setStatus(next),
-      onHistory: () => {},
-      onTimeline: () => {},
-      onConnection: (state) => setConnection(state),
-    });
-  }, [client]);
+
+    const poll = async () => {
+      try {
+        const next = (await apiRequest(cfg, 'GET', '/api/v1/status')) as Status;
+        if (stopped) return;
+        setStatus(next);
+        setConnection('online');
+      } catch (e) {
+        if (stopped) return;
+        if (e instanceof DeckyApiError && e.status === 401) {
+          setConnection('auth_error');
+          return;
+        }
+        setConnection('offline');
+      }
+      if (!stopped) timer = setTimeout(() => void poll(), 1000);
+    };
+    void poll();
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [cfg]);
 
   useEffect(() => {
     const p = status?.presence;
@@ -113,7 +170,7 @@ function KytkinDeckyApp() {
   }, [status, conflict]);
 
   const handleError = (e: unknown, override: Override, action?: Omit<Conflict, 'code' | 'message' | 'presence'>) => {
-    if (e instanceof ApiError) {
+    if (e instanceof DeckyApiError) {
       if (e.status === 401) {
         setConnection('auth_error');
         return;
@@ -133,11 +190,17 @@ function KytkinDeckyApp() {
   };
 
   const actMode = async (mode: 'DESKTOP' | 'STREAM' | 'LLM', override: Override) => {
-    if (!client || busy) return;
+    if (!cfg || busy) return;
     setBusy(`mode:${mode}:${override}`);
     setError(null);
     try {
-      await client.requestMode(mode, override, override === 'none' ? undefined : 'requested from Decky');
+      const next = (await apiRequest(cfg, 'POST', '/api/v1/mode', {
+        mode,
+        override,
+        ...(override === 'none' ? {} : { reason: 'requested from Decky' }),
+      })) as Status;
+      setStatus(next);
+      setConnection('online');
       setConflict(null);
     } catch (e) {
       handleError(e, override, { kind: 'mode', mode });
@@ -147,11 +210,17 @@ function KytkinDeckyApp() {
   };
 
   const actPower = async (action: PowerAction, override: Override) => {
-    if (!client || busy) return;
+    if (!cfg || busy) return;
     setBusy(`power:${action}:${override}`);
     setError(null);
     try {
-      await client.requestPower(action, override, override === 'none' ? undefined : 'requested from Decky');
+      const next = (await apiRequest(cfg, 'POST', '/api/v1/power', {
+        action,
+        override,
+        ...(override === 'none' ? {} : { reason: 'requested from Decky' }),
+      })) as Status;
+      setStatus(next);
+      setConnection('online');
       setConflict(null);
     } catch (e) {
       handleError(e, override, { kind: 'power', action });
@@ -161,11 +230,13 @@ function KytkinDeckyApp() {
   };
 
   const cancelGrace = async () => {
-    if (!client || busy) return;
+    if (!cfg || busy) return;
     setBusy('cancel');
     setError(null);
     try {
-      await client.cancelOverride();
+      const next = (await apiRequest(cfg, 'POST', '/api/v1/override/cancel')) as Status;
+      setStatus(next);
+      setConnection('online');
     } catch (e) {
       handleError(e, 'none');
     } finally {
