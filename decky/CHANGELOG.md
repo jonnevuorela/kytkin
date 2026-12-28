@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/jonnevuorela/kytkin/compare/decky-v0.1.0...decky-v0.2.0) (2026-12-28)
+
+
+### Features
+
+* **decky:** add Steam Deck plugin shell ([4dd5cb3](https://github.com/jonnevuorela/kytkin/commit/4dd5cb3d63df17bba563c8910f73857fac5f19b7))
+* **decky:** rename plugin to Kytkin ([e8d496a](https://github.com/jonnevuorela/kytkin/commit/e8d496af3049f45ef64a145fc863f69fa2df03b8))
+
 ## [1.1.0](https://github.com/jonnevuorela/kytkin/compare/decky-v1.0.0...decky-v1.1.0) (2026-12-28)
 
 
