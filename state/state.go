@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"wolf-control/protocol"
+	"kytkin/protocol"
 )
 
 // Config holds the transition policy. Zero values fall back to defaults.
@@ -210,14 +210,18 @@ func (m *Machine) HandleCheckin(rep protocol.SlaveReport, now time.Time) protoco
 
 // RequestMode asks the machine to enter STREAM or LLM.
 func (m *Machine) RequestMode(mode protocol.Mode, override protocol.Override, reason string, now time.Time) (Outcome, error) {
-	if mode != protocol.ModeStream && mode != protocol.ModeLLM {
-		return Outcome{}, &ConflictError{Code: "invalid_request", Message: "mode must be STREAM or LLM"}
+	if mode != protocol.ModeStream && mode != protocol.ModeLLM && mode != protocol.ModeDesktop {
+		return Outcome{}, &ConflictError{Code: "invalid_request", Message: "mode must be DESKTOP, STREAM or LLM"}
 	}
 	if err := validOverride(override); err != nil {
 		return Outcome{}, err
 	}
 
 	m.expire(now)
+
+	if mode == protocol.ModeDesktop {
+		return m.returnToDesktop(override, reason, now)
+	}
 
 	if m.desired == mode && (m.presence == protocol.PresenceWaking || m.presence == presenceFor(mode)) {
 		return Outcome{}, nil
@@ -271,6 +275,50 @@ func (m *Machine) RequestMode(mode protocol.Mode, override protocol.Override, re
 		m.switchNow(mode, override, reason, now)
 		return Outcome{}, nil
 	}
+}
+
+// returnToDesktop brings the machine back to its local desktop. It cancels a
+// running grace countdown without activating a manual hold, because returning
+// to the desktop is already the safe state.
+func (m *Machine) returnToDesktop(override protocol.Override, reason string, now time.Time) (Outcome, error) {
+	switch m.presence {
+	case protocol.PresenceDesktopActive, protocol.PresenceDesktopIdle, protocol.PresenceManualHold:
+		return Outcome{}, nil
+	case protocol.PresenceGraceCountdown:
+		m.clearGrace()
+		m.manualHoldUntil = time.Time{}
+		m.pendingPower = protocol.PowerNone
+		m.lastError = ""
+		m.desired = protocol.ModeDesktop
+		m.phase = ""
+		m.bump()
+		m.log("command", "Return to desktop requested", now)
+		m.applyPresence(protocol.PresenceWaking, now)
+		if m.haveRep {
+			m.reconcile(now)
+		}
+		return Outcome{}, nil
+	case protocol.PresenceWaking:
+		if m.desired == protocol.ModeDesktop {
+			return Outcome{}, nil
+		}
+		m.desired = protocol.ModeDesktop
+		m.pendingPower = protocol.PowerNone
+		m.phase = ""
+		m.bump()
+		m.log("command", "Return to desktop requested", now)
+		if m.haveRep {
+			m.reconcile(now)
+		}
+		return Outcome{}, nil
+	case protocol.PresenceStream, protocol.PresenceLLM:
+		m.switchNow(protocol.ModeDesktop, override, nonEmpty(reason, "return to desktop"), now)
+		return Outcome{}, nil
+	case protocol.PresenceSleep, protocol.PresenceOffline, protocol.PresenceError:
+		m.wakeFor(protocol.ModeDesktop, override, nonEmpty(reason, "start desktop"), now)
+		return Outcome{Wake: true}, nil
+	}
+	return Outcome{}, nil
 }
 
 // RequestPower asks the machine to suspend or power off.

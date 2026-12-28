@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"wolf-control/protocol"
+	"kytkin/protocol"
 )
 
 const (
@@ -168,6 +168,117 @@ func TestModeRequestFromIdleSwitches(t *testing.T) {
 	// Ready stream completes the transition without bumping the command version.
 	f.checkin(streamReport(true, ""))
 	if s := f.m.Status(f.now); s.Presence != protocol.PresenceStream || s.DesiredMode != protocol.ModeStream || s.StateVersion != 1 || s.Phase != "" {
+		t.Fatalf("status = %+v", s)
+	}
+}
+
+func TestReturnToDesktopFromStream(t *testing.T) {
+	f := newFixture(t)
+	f.checkin(idleReport(1000))
+	if _, err := f.m.RequestMode(protocol.ModeStream, protocol.OverrideNone, "", f.now); err != nil {
+		t.Fatal(err)
+	}
+	f.checkin(streamReport(true, ""))
+	before := f.m.Status(f.now)
+	if before.Presence != protocol.PresenceStream {
+		t.Fatalf("presence = %s", before.Presence)
+	}
+
+	out, err := f.m.RequestMode(protocol.ModeDesktop, protocol.OverrideNone, "", f.now)
+	if err != nil || out.Wake {
+		t.Fatalf("out=%+v err=%v", out, err)
+	}
+	s := f.m.Status(f.now)
+	if s.Presence != protocol.PresenceWaking || s.DesiredMode != protocol.ModeDesktop || s.StateVersion != before.StateVersion+1 {
+		t.Fatalf("status = %+v", s)
+	}
+	f.checkin(streamReport(true, protocol.PhaseStoppingStream))
+	if s := f.m.Status(f.now); s.Presence != protocol.PresenceWaking || s.Phase != protocol.PhaseStoppingStream {
+		t.Fatalf("status = %+v", s)
+	}
+	f.checkin(activeReport(1))
+	s = f.m.Status(f.now)
+	if s.Presence != protocol.PresenceDesktopActive || s.DesiredMode != protocol.ModeDesktop {
+		t.Fatalf("status = %+v", s)
+	}
+
+	// Already on the desktop: no-op.
+	version := s.StateVersion
+	if out, err := f.m.RequestMode(protocol.ModeDesktop, protocol.OverrideNone, "", f.now); err != nil || out.Wake {
+		t.Fatalf("out=%+v err=%v", out, err)
+	}
+	if s := f.m.Status(f.now); s.StateVersion != version || len(f.m.Timeline()) == 0 {
+		t.Fatalf("desktop no-op changed state: %+v", s)
+	}
+}
+
+func TestReturnToDesktopFromLLM(t *testing.T) {
+	f := newFixture(t)
+	f.checkin(idleReport(1000))
+	if _, err := f.m.RequestMode(protocol.ModeLLM, protocol.OverrideNone, "", f.now); err != nil {
+		t.Fatal(err)
+	}
+	f.checkin(llmReport(true, ""))
+	if _, err := f.m.RequestMode(protocol.ModeDesktop, protocol.OverrideNone, "done", f.now); err != nil {
+		t.Fatal(err)
+	}
+	f.checkin(llmReport(true, protocol.PhaseStoppingStrata))
+	if s := f.m.Status(f.now); s.Presence != protocol.PresenceWaking || s.Phase != protocol.PhaseStoppingStrata {
+		t.Fatalf("status = %+v", s)
+	}
+	f.checkin(activeReport(2))
+	if s := f.m.Status(f.now); s.Presence != protocol.PresenceDesktopActive {
+		t.Fatalf("status = %+v", s)
+	}
+}
+
+func TestReturnToDesktopCancelsGraceWithoutHold(t *testing.T) {
+	f := newFixture(t)
+	f.checkin(activeReport(10))
+	if _, err := f.m.RequestMode(protocol.ModeStream, protocol.OverrideGrace, "play", f.now); err != nil {
+		t.Fatal(err)
+	}
+	version := f.m.Status(f.now).StateVersion
+	if _, err := f.m.RequestMode(protocol.ModeDesktop, protocol.OverrideNone, "", f.now); err != nil {
+		t.Fatal(err)
+	}
+	s := f.m.Status(f.now)
+	if s.Presence != protocol.PresenceDesktopActive || s.DesiredMode != protocol.ModeDesktop {
+		t.Fatalf("status = %+v", s)
+	}
+	if s.GraceRemainingS != nil || s.ManualHoldUntil != nil || s.StateVersion != version+1 {
+		t.Fatalf("status after cancel = %+v", s)
+	}
+	// The cancelled countdown must not fire later.
+	f.checkin(activeReport(35))
+	f.advance(testGrace)
+	f.checkin(activeReport(60))
+	f.m.Tick(f.now)
+	if s := f.m.Status(f.now); s.Presence != protocol.PresenceDesktopActive || s.DesiredMode != protocol.ModeDesktop {
+		t.Fatalf("grace fired after cancel: %+v", s)
+	}
+}
+
+func TestReturnToDesktopFromSleepWakes(t *testing.T) {
+	f := newFixture(t)
+	f.checkin(idleReport(1000))
+	if _, err := f.m.RequestPower(protocol.PowerSuspend, protocol.OverrideNone, "", f.now); err != nil {
+		t.Fatal(err)
+	}
+	f.checkin(protocol.SlaveReport{Mode: protocol.ModeDesktop, Phase: protocol.PhaseSuspending})
+	f.checkin(protocol.SlaveReport{Mode: protocol.ModeSleep})
+	if s := f.m.Status(f.now); s.Presence != protocol.PresenceSleep {
+		t.Fatalf("presence = %s", s.Presence)
+	}
+	out, err := f.m.RequestMode(protocol.ModeDesktop, protocol.OverrideNone, "", f.now)
+	if err != nil || !out.Wake {
+		t.Fatalf("out=%+v err=%v", out, err)
+	}
+	if s := f.m.Status(f.now); s.Presence != protocol.PresenceWaking || s.DesiredMode != protocol.ModeDesktop || s.Phase != protocol.PhaseWolSent {
+		t.Fatalf("status = %+v", s)
+	}
+	f.checkin(activeReport(1))
+	if s := f.m.Status(f.now); s.Presence != protocol.PresenceDesktopActive {
 		t.Fatalf("status = %+v", s)
 	}
 }

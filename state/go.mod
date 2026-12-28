@@ -1,7 +1,7 @@
-module wolf-control/state
+module kytkin/state
 
 go 1.27
 
-require wolf-control/protocol v0.0.0
+require kytkin/protocol v0.0.0
 
-replace wolf-control/protocol => ../protocol
+replace kytkin/protocol => ../protocol
