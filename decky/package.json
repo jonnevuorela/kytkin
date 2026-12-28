@@ -1,5 +1,5 @@
 {
-  "name": "@wolf-control/decky",
+  "name": "@kytkin/decky",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
   "dependencies": {
     "@decky/api": "^1.2.0",
     "@decky/ui": "^5.0.4",
-    "@wolf-control/core": "workspace:*",
+    "@kytkin/core": "workspace:*",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

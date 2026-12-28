@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { callable, definePlugin } from '@decky/api';
-import { WolfControlApp, type PlatformAdapter } from '@wolf-control/core/ui';
+import { KytkinApp, type PlatformAdapter } from '@kytkin/core/ui';
 import themeCss from 'virtual:wolf-theme.css';
 
 interface MoonlightResult {
@@ -27,7 +27,7 @@ const deckyAdapter: PlatformAdapter = {
   },
 };
 
-function WolfIcon() {
+function KytkinIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="8" fill="none" stroke="#e08a3c" strokeWidth="2" strokeDasharray="2 2.2" />
@@ -39,7 +39,7 @@ function WolfIcon() {
 function Content() {
   useEffect(() => {
     const style = document.createElement('style');
-    style.dataset.wolfControl = 'theme';
+    style.dataset.kytkin = 'theme';
     style.textContent = themeCss;
     document.head.appendChild(style);
     return () => {
@@ -48,15 +48,15 @@ function Content() {
   }, []);
 
   return (
-    <div className="wc-decky-root">
-      <WolfControlApp adapter={deckyAdapter} embedded />
+    <div className="kt-decky-root">
+      <KytkinApp adapter={deckyAdapter} embedded />
     </div>
   );
 }
 
 export default definePlugin(() => ({
-  name: 'Wolf Control',
-  titleView: <div>Wolf Control</div>,
+  name: 'Kytkin',
+  titleView: <div>Kytkin</div>,
   content: <Content />,
-  icon: <WolfIcon />,
+  icon: <KytkinIcon />,
 }));

@@ -16,7 +16,7 @@ const coreUi = fileURLToPath(new URL('../client/core/src/ui.ts', import.meta.url
 const coreAlias = {
   name: 'wolf-core-alias',
   resolveId(source) {
-    if (source === '@wolf-control/core/ui') return coreUi;
+    if (source === '@kytkin/core/ui') return coreUi;
     return null;
   },
 };

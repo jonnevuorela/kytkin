@@ -12,7 +12,7 @@ PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def _moonlight_appid() -> str:
-    appid = os.environ.get("WOLF_MOONLIGHT_APPID", "").strip()
+    appid = os.environ.get("KYTKIN_MOONLIGHT_APPID", "").strip()
     if appid:
         return appid
     try:
@@ -24,10 +24,10 @@ def _moonlight_appid() -> str:
 
 class Plugin:
     async def _main(self):
-        decky.logger.info("Wolf Control loaded")
+        decky.logger.info("Kytkin loaded")
 
     async def _unload(self):
-        decky.logger.info("Wolf Control unloaded")
+        decky.logger.info("Kytkin unloaded")
 
     async def proxy(self, method: str, base_url: str, token: str, path: str, body: str = "") -> dict[str, Any]:
         """Optional REST proxy when the Steam browser blocks direct requests."""
@@ -57,7 +57,7 @@ class Plugin:
     async def launch_moonlight(self) -> dict[str, Any]:
         appid = _moonlight_appid()
         if not appid.isdigit():
-            return {"ok": False, "error": "Set WOLF_MOONLIGHT_APPID or config.json with moonlight_appid in the plugin folder"}
+            return {"ok": False, "error": "Set KYTKIN_MOONLIGHT_APPID or config.json with moonlight_appid in the plugin folder"}
         try:
             await asyncio.to_thread(
                 subprocess.Popen,
