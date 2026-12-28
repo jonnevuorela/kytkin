@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/jonnevuorela/kytkin/compare/deploy-v1.0.0...deploy-v1.1.0) (2026-12-28)
+
+
+### Features
+
+* **deploy:** rename services and environment to Kytkin ([b1f05b3](https://github.com/jonnevuorela/kytkin/commit/b1f05b36cebf47b524e46bb80cdc44dcc81e4340))
+
 ## 1.0.0 (2026-12-28)
 
 

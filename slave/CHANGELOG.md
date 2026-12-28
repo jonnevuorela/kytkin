@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/jonnevuorela/kytkin/compare/slave-v1.0.0...slave-v1.1.0) (2026-12-28)
+
+
+### Features
+
+* **slave:** rename to Kytkin and use KYTKIN_ environment ([ca5bf0a](https://github.com/jonnevuorela/kytkin/commit/ca5bf0ae29cb6a28e551673a7c681ac947f03ac2))
+
 ## 1.0.0 (2026-12-28)
 
 
