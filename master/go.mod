@@ -1,15 +1,15 @@
-module wolf-control/master
+module kytkin/master
 
 go 1.27
 
 require (
-	wolf-control/protocol v0.0.0
-	wolf-control/state v0.0.0
-	wolf-control/wol v0.0.0
+	kytkin/protocol v0.0.0
+	kytkin/state v0.0.0
+	kytkin/wol v0.0.0
 )
 
 replace (
-	wolf-control/protocol => ../protocol
-	wolf-control/state => ../state
-	wolf-control/wol => ../wol
+	kytkin/protocol => ../protocol
+	kytkin/state => ../state
+	kytkin/wol => ../wol
 )

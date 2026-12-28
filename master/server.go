@@ -19,9 +19,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"wolf-control/protocol"
-	"wolf-control/state"
-	"wolf-control/wol"
+	"kytkin/protocol"
+	"kytkin/state"
+	"kytkin/wol"
 )
 
 const maxBodyBytes = 1 << 20
@@ -108,13 +108,17 @@ func NewServer(cfg config, logger *slog.Logger) (*Server, error) {
 	if cfg.UpstreamURL != "" {
 		target, err := url.Parse(cfg.UpstreamURL)
 		if err != nil || target.Scheme == "" || target.Host == "" {
-			return nil, fmt.Errorf("WOLF_UPSTREAM_URL: invalid URL %q", cfg.UpstreamURL)
+			return nil, fmt.Errorf("KYTKIN_UPSTREAM_URL: invalid URL %q", cfg.UpstreamURL)
 		}
 		proxy := httputil.NewSingleHostReverseProxy(target)
 		director := proxy.Director
 		proxy.Director = func(req *http.Request) {
 			director(req)
 			req.Host = target.Host
+			// Strata applies DNS-rebinding and browser-origin checks. The
+			// master is a trusted server-side hop, so drop browser origins.
+			req.Header.Del("Origin")
+			req.Header.Del("Referer")
 			if cfg.UpstreamToken != "" {
 				req.Header.Set("Authorization", "Bearer "+cfg.UpstreamToken)
 			}
@@ -483,7 +487,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.proxy == nil {
-		writeError(w, http.StatusServiceUnavailable, "upstream_unavailable", "WOLF_UPSTREAM_URL is not configured")
+		writeError(w, http.StatusServiceUnavailable, "upstream_unavailable", "KYTKIN_UPSTREAM_URL is not configured")
 		return
 	}
 	s.proxy.ServeHTTP(w, r)

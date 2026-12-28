@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"wolf-control/protocol"
+	"kytkin/protocol"
 )
 
 func testServer(t *testing.T, withWeb bool) (*Server, http.Handler) {
@@ -90,6 +90,34 @@ func TestRoutesWithStaticClient(t *testing.T) {
 	}
 	if rec := doJSON(t, h, http.MethodGet, "/v1/models", "", ""); rec.Code == http.StatusMethodNotAllowed {
 		t.Fatalf("v1/models routed to static handler: %d", rec.Code)
+	}
+}
+
+func TestProxyDirectorStripsBrowserOrigin(t *testing.T) {
+	cfg := config{Token: "secret", UpstreamURL: "http://strata.example:8080", UpstreamToken: "up"}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	s, err := NewServer(cfg, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.proxy == nil {
+		t.Fatal("proxy not configured")
+	}
+	req := httptest.NewRequest(http.MethodPost, "http://master:8787/v1/chat/completions", nil)
+	req.Header.Set("Origin", "http://master:8787")
+	req.Header.Set("Referer", "http://master:8787/")
+	s.proxy.Director(req)
+	if req.URL.Host != "strata.example:8080" || req.Host != "strata.example:8080" {
+		t.Fatalf("proxied host = %s / %s", req.URL.Host, req.Host)
+	}
+	if origin := req.Header.Get("Origin"); origin != "" {
+		t.Fatalf("Origin was forwarded: %q", origin)
+	}
+	if ref := req.Header.Get("Referer"); ref != "" {
+		t.Fatalf("Referer was forwarded: %q", ref)
+	}
+	if got := req.Header.Get("Authorization"); got != "Bearer up" {
+		t.Fatalf("upstream Authorization = %q", got)
 	}
 }
 

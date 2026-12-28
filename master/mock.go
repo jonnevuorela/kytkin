@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"wolf-control/protocol"
+	"kytkin/protocol"
 )
 
 type mockStep struct {
