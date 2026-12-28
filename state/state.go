@@ -323,8 +323,8 @@ func (m *Machine) returnToDesktop(override protocol.Override, reason string, now
 
 // RequestPower asks the machine to suspend or power off.
 func (m *Machine) RequestPower(action protocol.PowerAction, override protocol.Override, reason string, now time.Time) (Outcome, error) {
-	if action != protocol.PowerSuspend && action != protocol.PowerPoweroff {
-		return Outcome{}, &ConflictError{Code: "invalid_request", Message: "action must be suspend or poweroff"}
+	if action != protocol.PowerSuspend && action != protocol.PowerPoweroff && action != protocol.PowerReboot {
+		return Outcome{}, &ConflictError{Code: "invalid_request", Message: "action must be suspend, poweroff or reboot"}
 	}
 	if err := validOverride(override); err != nil {
 		return Outcome{}, err
@@ -794,8 +794,12 @@ func phaseForMode(mode protocol.Mode) protocol.Phase {
 }
 
 func phaseForPower(action protocol.PowerAction) protocol.Phase {
-	if action == protocol.PowerPoweroff {
+	switch action {
+	case protocol.PowerPoweroff:
 		return protocol.PhasePoweroff
+	case protocol.PowerReboot:
+		return protocol.PhaseRebooting
+	default:
+		return protocol.PhaseSuspending
 	}
-	return protocol.PhaseSuspending
 }

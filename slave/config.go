@@ -26,6 +26,7 @@ type config struct {
 	DesktopStartCmd string
 	SuspendCmd      string
 	PoweroffCmd     string
+	RebootCmd       string
 	InhibitorCmd    string
 	InhibitorLabel  string
 	GameProcesses   []string

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Status, TimelineEntry } from './types';
+import type { PowerAction, Status, TimelineEntry } from './types';
 import { formatRemaining, formatTime, targetLabel } from './util';
 
 interface HoldButtonProps {
@@ -87,20 +87,21 @@ export function HoldButton({ label, onConfirm, disabled = false, durationMs = 20
 }
 
 type RecoveryMode = 'DESKTOP' | 'STREAM' | 'LLM';
-type ForceTarget = RecoveryMode | 'suspend' | 'poweroff';
+type ForceTarget = RecoveryMode | 'suspend' | 'poweroff' | 'reboot';
 
 const FORCE_TARGETS: { value: ForceTarget; label: string }[] = [
   { value: 'DESKTOP', label: 'Desktop' },
   { value: 'STREAM', label: 'Stream' },
   { value: 'LLM', label: 'LLM' },
   { value: 'suspend', label: 'Sleep' },
+  { value: 'reboot', label: 'Restart' },
   { value: 'poweroff', label: 'Power off' },
 ];
 
 interface RecoveryPanelProps {
   busy: boolean;
   onForceMode: (mode: RecoveryMode) => void;
-  onForcePower: (action: 'suspend' | 'poweroff') => void;
+  onForcePower: (action: PowerAction) => void;
 }
 
 export function RecoveryPanel({ busy, onForceMode, onForcePower }: RecoveryPanelProps) {
@@ -150,7 +151,7 @@ export function RecoveryPanel({ busy, onForceMode, onForcePower }: RecoveryPanel
 export interface Conflict {
   kind: 'mode' | 'power';
   mode?: 'DESKTOP' | 'STREAM' | 'LLM';
-  action?: 'suspend' | 'poweroff';
+  action?: PowerAction;
   code: string;
   message: string;
   presence: string;
@@ -184,7 +185,9 @@ export function ConflictPanel({
           : 'Desktop'
       : conflict.action === 'suspend'
         ? 'Sleep'
-        : 'Power off';
+        : conflict.action === 'reboot'
+          ? 'Restart'
+          : 'Power off';
   const canGrace = conflict.code === 'desktop_active' || conflict.code === 'session_active';
 
   if (confirming) {

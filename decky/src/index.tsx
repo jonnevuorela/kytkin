@@ -260,7 +260,7 @@ function KytkinDeckyApp() {
 
   const askGrace = (c: Conflict) => {
     const target =
-      c.kind === 'mode' ? (c.mode === 'STREAM' ? 'Stream' : c.mode === 'LLM' ? 'LLM' : 'Desktop') : c.action === 'suspend' ? 'Sleep' : 'Power off';
+      c.kind === 'mode' ? (c.mode === 'STREAM' ? 'Stream' : c.mode === 'LLM' ? 'LLM' : 'Desktop') : c.action === 'suspend' ? 'Sleep' : c.action === 'reboot' ? 'Restart' : 'Power off';
     showModal(
       <ConfirmModal
         strTitle={`Switch to ${target} with a 25 s warning`}
@@ -470,6 +470,14 @@ function KytkinDeckyApp() {
             disabled={isBusy || p === 'SLEEP' || wakingTo === 'SLEEP'}
           />
         </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            label="Restart"
+            description="Reboot the gaming machine"
+            onClick={() => void actPower('reboot', 'none')}
+            disabled={isBusy || p === 'SLEEP'}
+          />
+        </PanelSectionRow>
         {p === 'STREAM' && (
           <PanelSectionRow>
             <ButtonItem
@@ -516,6 +524,13 @@ function KytkinDeckyApp() {
           <ButtonItem
             label="Force sleep"
             onClick={() => askForce('sleep', () => void actPower('suspend', 'hard'))}
+            disabled={isBusy || p === 'SLEEP'}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            label="Force restart"
+            onClick={() => askForce('restart', () => void actPower('reboot', 'hard'))}
             disabled={isBusy || p === 'SLEEP'}
           />
         </PanelSectionRow>

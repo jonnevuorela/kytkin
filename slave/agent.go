@@ -413,9 +413,13 @@ func (a *Agent) toLLM(ctx context.Context, from protocol.Mode, version uint64) e
 func (a *Agent) toSleep(ctx context.Context, _ protocol.Mode, version uint64, power protocol.PowerAction) error {
 	phase := protocol.PhaseSuspending
 	cmd := a.cfg.SuspendCmd
-	if power == protocol.PowerPoweroff {
+	switch power {
+	case protocol.PowerPoweroff:
 		phase = protocol.PhasePoweroff
 		cmd = a.cfg.PoweroffCmd
+	case protocol.PowerReboot:
+		phase = protocol.PhaseRebooting
+		cmd = a.cfg.RebootCmd
 	}
 	a.updatePhase(ctx, phase)
 	if !a.stillWants(version, protocol.ModeSleep) {

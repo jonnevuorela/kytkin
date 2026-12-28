@@ -12,7 +12,7 @@ export type Presence =
 
 export type Mode = 'DESKTOP' | 'STREAM' | 'LLM' | 'SLEEP';
 export type Override = 'none' | 'grace' | 'hard';
-export type PowerAction = 'suspend' | 'poweroff';
+export type PowerAction = 'suspend' | 'poweroff' | 'reboot';
 
 export type Phase =
   | 'wol-sent'
@@ -23,7 +23,8 @@ export type Phase =
   | 'stopping-stream'
   | 'stopping-strata'
   | 'suspending'
-  | 'powering-off';
+  | 'powering-off'
+  | 'rebooting';
 
 export interface Inhibitor {
   kind: string;

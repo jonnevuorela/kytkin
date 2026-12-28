@@ -368,6 +368,14 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
                 >
                   Sleep
                 </button>
+                <button
+                  type="button"
+                  className="kt-btn kt-btn--ghost"
+                  onClick={() => void actPower('reboot', 'none', 'restart')}
+                  disabled={isBusy || presence === 'SLEEP'}
+                >
+                  Restart
+                </button>
                 <span className="kt-small kt-muted">Primary actions never force a switch.</span>
               </div>
             </section>

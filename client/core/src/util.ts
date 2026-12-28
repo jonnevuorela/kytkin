@@ -43,6 +43,7 @@ export const PHASE_LABEL: Record<Phase, string> = {
   'stopping-strata': 'Stopping Strata',
   suspending: 'Suspending',
   'powering-off': 'Powering off',
+  rebooting: 'Restarting',
 };
 
 export function phaseStep(phase?: Phase): number {
@@ -58,6 +59,7 @@ export function phaseStep(phase?: Phase): number {
     case 'starting-strata':
     case 'suspending':
     case 'powering-off':
+    case 'rebooting':
       return 2;
     default:
       return 2;
@@ -97,6 +99,7 @@ export function formatRemaining(ms: number): string {
 export function targetLabel(status: Status): string {
   if (status.pending_power === 'suspend') return 'Suspend';
   if (status.pending_power === 'poweroff') return 'Power off';
+  if (status.pending_power === 'reboot') return 'Restart';
   if (status.grace_target === 'STREAM') return 'Stream';
   if (status.grace_target === 'LLM') return 'LLM';
   return status.desired_mode === 'DESKTOP' ? 'Desktop' : status.desired_mode;

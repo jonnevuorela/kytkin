@@ -46,6 +46,7 @@ const (
 	PowerNone     PowerAction = "none"
 	PowerSuspend  PowerAction = "suspend"
 	PowerPoweroff PowerAction = "poweroff"
+	PowerReboot   PowerAction = "reboot"
 )
 
 // Phase is a coarse progress marker reported by the slave while a
@@ -62,6 +63,7 @@ const (
 	PhaseStoppingStrata   Phase = "stopping-strata"
 	PhaseSuspending       Phase = "suspending"
 	PhasePoweroff         Phase = "powering-off"
+	PhaseRebooting        Phase = "rebooting"
 )
 
 // Inhibitor explains why the desktop is not considered idle.

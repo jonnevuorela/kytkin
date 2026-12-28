@@ -749,6 +749,39 @@ func TestAutoSleep(t *testing.T) {
 	}
 }
 
+func TestRebootPowerAction(t *testing.T) {
+	f := newFixture(t)
+	f.checkin(activeReport(10))
+	_, err := f.m.RequestPower(protocol.PowerReboot, protocol.OverrideNone, "", f.now)
+	ce := requireConflict(t, err, "desktop_active")
+	if !strings.Contains(ce.Message, "Desktop active") {
+		t.Fatalf("message = %q", ce.Message)
+	}
+	if _, err := f.m.RequestPower(protocol.PowerReboot, protocol.OverrideGrace, "restart", f.now); err != nil {
+		t.Fatal(err)
+	}
+	f.advance(testGrace)
+	f.m.Tick(f.now)
+	s := f.m.Status(f.now)
+	if s.Presence != protocol.PresenceWaking || s.DesiredMode != protocol.ModeSleep || s.PendingPower != protocol.PowerReboot || s.Phase != protocol.PhaseRebooting {
+		t.Fatalf("status = %+v", s)
+	}
+	resp := f.checkin(protocol.SlaveReport{Mode: protocol.ModeDesktop, Phase: protocol.PhaseRebooting})
+	if resp.DesiredMode != protocol.ModeSleep || resp.PowerAction != protocol.PowerReboot {
+		t.Fatalf("response = %+v", resp)
+	}
+	// The slave announces SLEEP right before running the reboot command.
+	f.checkin(protocol.SlaveReport{Mode: protocol.ModeSleep})
+	if s := f.m.Status(f.now); s.Presence != protocol.PresenceSleep {
+		t.Fatalf("status before reboot = %+v", s)
+	}
+	// After the reboot the slave starts on the desktop and the master adopts it.
+	f.checkin(protocol.SlaveReport{Mode: protocol.ModeDesktop})
+	if s := f.m.Status(f.now); s.Presence != protocol.PresenceDesktopActive || s.DesiredMode != protocol.ModeDesktop {
+		t.Fatalf("status = %+v", s)
+	}
+}
+
 func TestInvalidRequests(t *testing.T) {
 	f := newFixture(t)
 	f.checkin(activeReport(1))
@@ -756,7 +789,7 @@ func TestInvalidRequests(t *testing.T) {
 	requireConflict(t, err, "invalid_request")
 	_, err = f.m.RequestMode(protocol.ModeStream, protocol.Override("bogus"), "", f.now)
 	requireConflict(t, err, "invalid_request")
-	_, err = f.m.RequestPower("reboot", protocol.OverrideNone, "", f.now)
+	_, err = f.m.RequestPower("hibernate", protocol.OverrideNone, "", f.now)
 	requireConflict(t, err, "invalid_request")
 }
 
