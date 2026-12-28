@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Read-only environment probe for a Wolf Control machine.
+# Read-only environment probe for a Kytkin machine.
 # Prints a Markdown block. No hostnames, addresses, usernames or secrets are included.
 set -u
 
@@ -14,7 +14,7 @@ version_line() {
 }
 
 echo '```text'
-echo "wolf-control probe"
+echo "kytkin probe"
 echo "kernel: $(uname -srm)"
 if [ -r /etc/os-release ]; then
   echo "os: $(. /etc/os-release; echo "${PRETTY_NAME:-unknown}")"

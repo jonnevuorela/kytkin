@@ -38,7 +38,7 @@ jobs:
           version=$(jq -r '.["master"]' .release-please-manifest.json)
           tag="master-v${version}"
           present=false
-          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'wolf-master-linux-amd64'; then
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'kytkin-master-linux-amd64'; then
             present=true
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -59,9 +59,9 @@ jobs:
           for arch in amd64 arm64; do
             (cd master && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath \
               -ldflags "-s -w -X main.version=${VERSION}" \
-              -o "../out/wolf-master-linux-${arch}" .)
+              -o "../out/kytkin-master-linux-${arch}" .)
           done
-          (cd out && sha256sum wolf-master-linux-* > checksums-master.txt)
+          (cd out && sha256sum kytkin-master-linux-* > checksums-master.txt)
           gh release upload "$TAG" out/* --clobber
 
   slave:
@@ -78,7 +78,7 @@ jobs:
           version=$(jq -r '.["slave"]' .release-please-manifest.json)
           tag="slave-v${version}"
           present=false
-          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'wolf-slave-linux-amd64'; then
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'kytkin-slave-linux-amd64'; then
             present=true
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -98,8 +98,8 @@ jobs:
           mkdir -p out
           (cd slave && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
             -ldflags "-s -w -X main.version=${VERSION}" \
-            -o ../out/wolf-slave-linux-amd64 .)
-          (cd out && sha256sum wolf-slave-linux-amd64 > checksums-slave.txt)
+            -o ../out/kytkin-slave-linux-amd64 .)
+          (cd out && sha256sum kytkin-slave-linux-amd64 > checksums-slave.txt)
           gh release upload "$TAG" out/* --clobber
 
   client:
@@ -116,7 +116,7 @@ jobs:
           version=$(jq -r '.["client"]' .release-please-manifest.json)
           tag="client-v${version}"
           present=false
-          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "WolfControl-${version}-x86_64.AppImage"; then
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "Kytkin-${version}-x86_64.AppImage"; then
             present=true
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -138,9 +138,9 @@ jobs:
         env:
           VERSION: ${{ steps.rel.outputs.version }}
         run: |
-          pnpm --filter @wolf-control/web build
+          pnpm --filter @kytkin/web build
           mkdir -p out
-          tar -czf "out/wolf-web-v${VERSION}.tar.gz" -C client/web/dist .
+          tar -czf "out/kytkin-web-v${VERSION}.tar.gz" -C client/web/dist .
           node -e '
             const fs = require("fs");
             const p = "client/desktop/package.json";
@@ -148,9 +148,9 @@ jobs:
             d.version = process.env.VERSION;
             fs.writeFileSync(p, JSON.stringify(d, null, 2) + "\n");
           '
-          pnpm --filter @wolf-control/desktop build
-          cp "client/desktop/release/WolfControl-${VERSION}-x86_64.AppImage" out/
-          (cd out && sha256sum "wolf-web-v${VERSION}.tar.gz" "WolfControl-${VERSION}-x86_64.AppImage" > checksums-client.txt)
+          pnpm --filter @kytkin/desktop build
+          cp "client/desktop/release/Kytkin-${VERSION}-x86_64.AppImage" out/
+          (cd out && sha256sum "kytkin-web-v${VERSION}.tar.gz" "Kytkin-${VERSION}-x86_64.AppImage" > checksums-client.txt)
       - name: Upload artifacts
         if: steps.rel.outputs.present != 'true'
         env:
@@ -172,7 +172,7 @@ jobs:
           version=$(jq -r '.["decky"]' .release-please-manifest.json)
           tag="decky-v${version}"
           present=false
-          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "wolf-decky-v${version}.zip"; then
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "kytkin-decky-v${version}.zip"; then
             present=true
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -196,20 +196,20 @@ jobs:
         env:
           VERSION: ${{ steps.rel.outputs.version }}
         run: |
-          pnpm --filter @wolf-control/decky build
+          pnpm --filter @kytkin/decky build
           python3 -m py_compile decky/main.py
           mkdir -p out/stage
           cp decky/plugin.json decky/main.py out/stage/
           cp -r decky/dist out/stage/dist
-          (cd out/stage && zip -qr "../wolf-decky-v${VERSION}.zip" .)
-          (cd out && sha256sum "wolf-decky-v${VERSION}.zip" > checksums-decky.txt)
+          (cd out/stage && zip -qr "../kytkin-decky-v${VERSION}.zip" plugin.json main.py dist)
+          (cd out && sha256sum "kytkin-decky-v${VERSION}.zip" > checksums-decky.txt)
       - name: Upload artifacts
         if: steps.rel.outputs.present != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.rel.outputs.version }}
           TAG: ${{ steps.rel.outputs.tag }}
-        run: gh release upload "$TAG" out/wolf-decky-*.zip out/checksums-decky.txt --clobber
+        run: gh release upload "$TAG" out/kytkin-decky-*.zip out/checksums-decky.txt --clobber
 
   deploy:
     needs: release-please
@@ -225,7 +225,7 @@ jobs:
           version=$(jq -r '.["deploy"]' .release-please-manifest.json)
           tag="deploy-v${version}"
           present=false
-          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "wolf-deploy-v${version}.tar.gz"; then
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "kytkin-deploy-v${version}.tar.gz"; then
             present=true
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -240,6 +240,6 @@ jobs:
         run: |
           mkdir -p out/stage
           cp -r deploy scripts .env.example README.md LICENSE out/stage/
-          (cd out/stage && tar -czf "../wolf-deploy-v${VERSION}.tar.gz" .)
-          (cd out && sha256sum "wolf-deploy-v${VERSION}.tar.gz" > checksums-deploy.txt)
-          gh release upload "$TAG" out/wolf-deploy-*.tar.gz out/checksums-deploy.txt --clobber
+          (cd out/stage && tar -czf "../kytkin-deploy-v${VERSION}.tar.gz" .)
+          (cd out && sha256sum "kytkin-deploy-v${VERSION}.tar.gz" > checksums-deploy.txt)
+          gh release upload "$TAG" out/kytkin-deploy-*.tar.gz out/checksums-deploy.txt --clobber

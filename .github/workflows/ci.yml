@@ -44,10 +44,10 @@ jobs:
         run: pnpm -r typecheck
       - name: Build web and desktop UI
         run: |
-          pnpm --filter @wolf-control/web build
-          pnpm --filter @wolf-control/desktop build:ui
+          pnpm --filter @kytkin/web build
+          pnpm --filter @kytkin/desktop build:ui
       - name: Build Decky plugin
-        run: pnpm --filter @wolf-control/decky build
+        run: pnpm --filter @kytkin/decky build
       - name: Check Decky backend syntax
         run: python3 -m py_compile decky/main.py
       - name: Check shell scripts

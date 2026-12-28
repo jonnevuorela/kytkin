@@ -1,4 +1,4 @@
-# Wolf Control
+# Kytkin
 
 Self-hosted control plane for one Linux gaming machine and a homelab server.
 It owns the power state and GPU mode of the gaming machine (`DESKTOP`, `STREAM`,
@@ -15,13 +15,13 @@ address or disk layout; device-specific values live in environment files.
 | `protocol/` | Shared Go wire types | Go module |
 | `state/` | Deterministic presence state machine, no I/O | Go module |
 | `wol/` | Wake-on-LAN magic packets | Go module |
-| `master/` | Control plane API, SSE stream, OpenAI reverse proxy, mock mode | `wolf-master-linux-*` |
-| `slave/` | Gaming machine agent: input monitor, inhibitors, transitions | `wolf-slave-linux-amd64` |
+| `master/` | Control plane API, SSE stream, OpenAI reverse proxy, mock mode | `kytkin-master-linux-*` |
+| `slave/` | Gaming machine agent: input monitor, inhibitors, transitions | `kytkin-slave-linux-amd64` |
 | `client/core` | React UI, API/SSE client, platform adapters, design tokens | part of client |
-| `client/web` | Installable PWA served by the master | `wolf-web-v*.tar.gz` |
-| `client/desktop` | Electron shell | `WolfControl-v*-x86_64.AppImage` |
-| `decky/` | Thin Decky Loader plugin for Steam Deck Game Mode | `wolf-decky-v*.zip` |
-| `deploy/` | Wolf compose file, systemd units, udev rules | `wolf-deploy-v*.tar.gz` |
+| `client/web` | Installable PWA served by the master | `kytkin-web-v*.tar.gz` |
+| `client/desktop` | Electron shell | `Kytkin-v*-x86_64.AppImage` |
+| `decky/` | Thin Decky Loader plugin for Steam Deck Game Mode | `kytkin-decky-v*.zip` |
+| `deploy/` | Wolf compose file, systemd units, udev rules | `kytkin-deploy-v*.tar.gz` |
 
 ## Architecture
 
@@ -42,7 +42,7 @@ address or disk layout; device-specific values live in environment files.
 
 The master never exposes the gaming machine to the public internet. Clients
 talk to the master over Tailscale; Moonlight connects directly to the Wolf
-instance on the gaming machine. See `deploy/wolf/README.md`.
+instance on the gaming machine. `deploy/wolf` is the only part that configures Games on Whales' Wolf container; the control plane itself is independent of it.
 
 ## States and safety
 
@@ -56,6 +56,7 @@ Presence values: `SLEEP`, `WAKING`, `DESKTOP_ACTIVE`, `DESKTOP_IDLE`, `STREAM`,
 - **Grace switch** shows a 25 second countdown. Moving the mouse or pressing a
   key on the machine, or pressing Cancel in the UI, cancels the switch and
   activates a 30 minute `MANUAL_HOLD` that blocks automatic and grace requests.
+- **Return to desktop** is available while the machine is in `STREAM` or `LLM` (and while transitioning to either).
 - **Hard override** is hidden under *Override and recovery* in the UI. It needs
   an explicit acknowledgement checkbox and a 2 second hold-to-confirm gesture.
 - **State versions** are monotonic. The slave ignores responses older than the
@@ -63,7 +64,7 @@ Presence values: `SLEEP`, `WAKING`, `DESKTOP_ACTIVE`, `DESKTOP_IDLE`, `STREAM`,
   milliseconds so a master restart cannot go backwards.
 - **Idle classification** requires no recent input (±1 px mouse jitter is
   filtered) and no inhibitors. Optional automatic suspend is configured with
-  `WOLF_AUTO_SLEEP`.
+  `KYTKIN_AUTO_SLEEP`.
 - **Unhappy paths** have first-class UI: master unreachable, auth error,
   offline slave, wake timeout (`ERROR`), conflict, manual hold and empty event
   log.
@@ -81,12 +82,12 @@ mise install          # optional, if you use mise
 make mock             # builds bin/ and runs master --mock on 127.0.0.1:8787
 ```
 
-`make mock` uses `WOLF_TOKEN=dev` and a 20 second idle timeout. In another
+`make mock` uses `KYTKIN_TOKEN=dev` and a 20 second idle timeout. In another
 terminal:
 
 ```sh
 pnpm install
-pnpm --filter @wolf-control/web dev   # http://localhost:5173
+pnpm --filter @kytkin/web dev   # http://localhost:5173
 ```
 
 Enter `http://localhost:5173` as the master URL (Vite proxies `/api` and `/v1`
@@ -95,7 +96,7 @@ build directly from the master:
 
 ```sh
 make build-web
-WOLF_TOKEN=dev WOLF_WEB_DIR=$PWD/client/web/dist ./bin/wolf-master --mock
+KYTKIN_TOKEN=dev KYTKIN_WEB_DIR=$PWD/client/web/dist ./bin/kytkin-master --mock
 ```
 
 Useful mock checks:
@@ -112,28 +113,28 @@ curl -H 'Content-Type: application/json' \
 
 All settings are environment variables; `.env.example` documents every one.
 Real environment files are gitignored. In deployment they live in
-`/etc/wolf-control/`:
+`/etc/kytkin/`:
 
-- `/etc/wolf-control/master.env` for the master
-- `/etc/wolf-control/slave.env` for the slave
-- `/etc/wolf-control/wolf.env` for the Wolf compose file
+- `/etc/kytkin/master.env` for the master
+- `/etc/kytkin/slave.env` for the slave
+- `/etc/kytkin/wolf.env` for the Wolf compose file
 
-Important master variables: `WOLF_TOKEN`, `WOLF_LISTEN_ADDR`, `WOLF_SLAVE_MAC`,
-`WOLF_WOL_TARGET`, `WOLF_UPSTREAM_URL`, `WOLF_UPSTREAM_TOKEN`, `WOLF_WEB_DIR`,
-`WOLF_ROUTE_HINT`, and the policy timings (`WOLF_IDLE_TIMEOUT`,
-`WOLF_GRACE_DURATION`, `WOLF_MANUAL_HOLD`, `WOLF_HEARTBEAT_TIMEOUT`,
-`WOLF_WAKE_TIMEOUT`, `WOLF_LLM_WAIT_TIMEOUT`, `WOLF_AUTO_SLEEP`).
+Important master variables: `KYTKIN_TOKEN`, `KYTKIN_LISTEN_ADDR`, `KYTKIN_SLAVE_MAC`,
+`KYTKIN_WOL_TARGET`, `KYTKIN_UPSTREAM_URL`, `KYTKIN_UPSTREAM_TOKEN`, `KYTKIN_WEB_DIR`,
+`KYTKIN_ROUTE_HINT`, and the policy timings (`KYTKIN_IDLE_TIMEOUT`,
+`KYTKIN_GRACE_DURATION`, `KYTKIN_MANUAL_HOLD`, `KYTKIN_HEARTBEAT_TIMEOUT`,
+`KYTKIN_WAKE_TIMEOUT`, `KYTKIN_LLM_WAIT_TIMEOUT`, `KYTKIN_AUTO_SLEEP`).
 
-Important slave variables: `WOLF_MASTER_URL`, `WOLF_TOKEN`, `WOLF_STRATA_URL`,
-transition commands (`WOLF_WOLF_UP_CMD`, `WOLF_WOLF_DOWN_CMD`,
-`WOLF_STRATA_START_CMD`, `WOLF_STRATA_STOP_CMD`, `WOLF_DESKTOP_STOP_CMD`,
-`WOLF_DESKTOP_START_CMD`, `WOLF_SUSPEND_CMD`, `WOLF_POWEROFF_CMD`) and the
-inhibitor hooks (`WOLF_INHIBITOR_CMD`, `WOLF_GAME_PROCESSES`).
+Important slave variables: `KYTKIN_MASTER_URL`, `KYTKIN_TOKEN`, `KYTKIN_STRATA_URL`,
+transition commands (`KYTKIN_KYTKIN_UP_CMD`, `KYTKIN_KYTKIN_DOWN_CMD`,
+`KYTKIN_STRATA_START_CMD`, `KYTKIN_STRATA_STOP_CMD`, `KYTKIN_DESKTOP_STOP_CMD`,
+`KYTKIN_DESKTOP_START_CMD`, `KYTKIN_SUSPEND_CMD`, `KYTKIN_POWEROFF_CMD`) and the
+inhibitor hooks (`KYTKIN_INHIBITOR_CMD`, `KYTKIN_GAME_PROCESSES`).
 
 ## API
 
 All `/api/*` and `/internal/*` requests require
-`Authorization: Bearer $WOLF_TOKEN`. `/v1/*` is the OpenAI-compatible proxy
+`Authorization: Bearer $KYTKIN_TOKEN`. `/v1/*` is the OpenAI-compatible proxy
 and is meant to be reachable only on the private network.
 
 | Method | Path | Purpose |
@@ -141,7 +142,7 @@ and is meant to be reachable only on the private network.
 | `GET` | `/api/v1/status` | Current snapshot |
 | `GET` | `/api/v1/events` | SSE: `status`, `history`, `timeline`, keep-alives |
 | `GET` | `/api/v1/timeline` | Event log (last 100 entries) |
-| `POST` | `/api/v1/mode` | `{mode: STREAM\|LLM, override: none\|grace\|hard, reason}` |
+| `POST` | `/api/v1/mode` | `{mode: DESKTOP\|STREAM\|LLM, override: none\|grace\|hard, reason}` |
 | `POST` | `/api/v1/power` | `{action: suspend\|poweroff, override, reason}` |
 | `POST` | `/api/v1/override/cancel` | Cancel a grace countdown, activate manual hold |
 | `POST` | `/internal/slave/checkin` | Slave report, returns desired state and deadline |
@@ -149,7 +150,7 @@ and is meant to be reachable only on the private network.
 
 Proxy behavior: when the machine is in `SLEEP`, `OFFLINE`, `DESKTOP_IDLE` or
 `ERROR`, the master requests `LLM` mode and waits for the slave (up to
-`WOLF_LLM_WAIT_TIMEOUT`). `DESKTOP_ACTIVE`, `MANUAL_HOLD` and `STREAM` return
+`KYTKIN_LLM_WAIT_TIMEOUT`). `DESKTOP_ACTIVE`, `MANUAL_HOLD` and `STREAM` return
 HTTP 409 and leave the active session untouched. Responses stream with
 `FlushInterval: -1`; in-flight requests are counted in `in_flight_llm`.
 
@@ -158,17 +159,17 @@ HTTP 409 and leave the active session untouched. Responses stream with
 ### Homelab server (master)
 
 ```sh
-sudo useradd --system --home /var/lib/wolf-control --shell /usr/sbin/nologin wolf-control
-sudo install -m 0755 wolf-master /usr/local/bin/wolf-master
-sudo install -d -m 0750 /etc/wolf-control
-sudo install -m 0640 /dev/null /etc/wolf-control/master.env   # edit it
-sudo install -m 0644 deploy/systemd/wolf-master.service /etc/systemd/system/
+sudo useradd --system --home /var/lib/kytkin --shell /usr/sbin/nologin kytkin
+sudo install -m 0755 kytkin-master /usr/local/bin/kytkin-master
+sudo install -d -m 0750 /etc/kytkin
+sudo install -m 0640 /dev/null /etc/kytkin/master.env   # edit it
+sudo install -m 0644 deploy/systemd/kytkin-master.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now wolf-master
+sudo systemctl enable --now kytkin-master
 ```
 
-For the web client, unpack `wolf-web-v*.tar.gz` into `/usr/local/share/wolf-control/web`
-and set `WOLF_WEB_DIR` to that directory. Bind the master to the Tailscale
+For the web client, unpack `kytkin-web-v*.tar.gz` into `/usr/local/share/kytkin/web`
+and set `KYTKIN_WEB_DIR` to that directory. Bind the master to the Tailscale
 address (or localhost behind a reverse proxy on the tailnet).
 
 ### Gaming machine (slave)
@@ -178,14 +179,14 @@ Prerequisites: Docker, the Wolf udev rules (see `deploy/wolf/README.md`),
 `ethtool -s <iface> wol g`.
 
 ```sh
-sudo install -m 0755 wolf-slave /usr/local/bin/wolf-slave
-sudo install -d -m 0750 /etc/wolf-control
-sudo install -m 0640 /dev/null /etc/wolf-control/slave.env    # edit it
-sudo install -m 0644 deploy/systemd/wolf-slave.service /etc/systemd/system/
-sudo install -m 0644 deploy/udev/70-wolf-control.rules /etc/udev/rules.d/
+sudo install -m 0755 kytkin-slave /usr/local/bin/kytkin-slave
+sudo install -d -m 0750 /etc/kytkin
+sudo install -m 0640 /dev/null /etc/kytkin/slave.env    # edit it
+sudo install -m 0644 deploy/systemd/kytkin-slave.service /etc/systemd/system/
+sudo install -m 0644 deploy/udev/70-kytkin.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules && sudo udevadm trigger
 sudo systemctl daemon-reload
-sudo systemctl enable --now wolf-slave
+sudo systemctl enable --now kytkin-slave
 ```
 
 The slave runs as root because it reads `/dev/input/event*` without grabbing
@@ -193,10 +194,10 @@ devices and invokes `loginctl`, `systemctl`, Docker and the configured
 transition commands. A typical transition:
 
 - `STREAM`: terminate the desktop session, `docker compose up -d` for Wolf,
-  wait until `WOLF_WOLF_READY_ADDR` accepts TCP connections.
+  wait until `KYTKIN_KYTKIN_READY_ADDR` accepts TCP connections.
 - `LLM`: terminate the desktop session, start Strata with
-  `WOLF_STRATA_START_CMD`, wait until `GET $WOLF_STRATA_URL/v1/models` returns 200.
-- `DESKTOP`: stop Wolf or Strata, optionally run `WOLF_DESKTOP_START_CMD`; the
+  `KYTKIN_STRATA_START_CMD`, wait until `GET $KYTKIN_STRATA_URL/v1/models` returns 200.
+- `DESKTOP`: stop Wolf or Strata, optionally run `KYTKIN_DESKTOP_START_CMD`; the
   display manager is expected to bring the local session back.
 - `SLEEP`: report `SLEEP` to the master first, then run `systemctl suspend` or
   `systemctl poweroff`. After resume the agent reports `DESKTOP`.
@@ -220,19 +221,19 @@ Download assets from the repository Releases page. Release assets:
 
 | Target | Asset | Install |
 | --- | --- | --- |
-| Homelab server | `wolf-master-linux-amd64`, `wolf-master-linux-arm64` | Copy to `/usr/local/bin/wolf-master` |
-| Gaming machine | `wolf-slave-linux-amd64` | Copy to `/usr/local/bin/wolf-slave` |
-| Browser / phone | `wolf-web-v*.tar.gz` | Unpack into `WOLF_WEB_DIR` |
-| Desktop and Steam Deck | `WolfControl-v*-x86_64.AppImage` | `chmod +x` and run; on Steam Deck add as a Non-Steam game if needed |
-| Steam Deck Game Mode | `wolf-decky-v*.zip` | Decky Loader → enable Developer mode → install plugin from ZIP |
-| Deployment files | `wolf-deploy-v*.tar.gz` | Contains `deploy/`, `scripts/`, `.env.example` |
+| Homelab server | `kytkin-master-linux-amd64`, `kytkin-master-linux-arm64` | Copy to `/usr/local/bin/kytkin-master` |
+| Gaming machine | `kytkin-slave-linux-amd64` | Copy to `/usr/local/bin/kytkin-slave` |
+| Browser / phone | `kytkin-web-v*.tar.gz` | Unpack into `KYTKIN_WEB_DIR` |
+| Desktop and Steam Deck | `Kytkin-v*-x86_64.AppImage` | `chmod +x` and run; on Steam Deck add as a Non-Steam game if needed |
+| Steam Deck Game Mode | `kytkin-decky-v*.zip` | Decky Loader → enable Developer mode → install plugin from ZIP |
+| Deployment files | `kytkin-deploy-v*.tar.gz` | Contains `deploy/`, `scripts/`, `.env.example` |
 
 Each target also uploads a `checksums-*.txt` file with SHA-256 sums.
 
 For Decky, the Moonlight launch uses a Non-Steam shortcut: create a Non-Steam
 game for Moonlight, note its AppID, then set `moonlight_appid` in
 `config.json` inside the installed plugin folder (or set
-`WOLF_MOONLIGHT_APPID` in the plugin environment). Without it the plugin still
+`KYTKIN_MOONLIGHT_APPID` in the plugin environment). Without it the plugin still
 controls the machine and shows the connection address.
 
 ## Development
@@ -242,7 +243,7 @@ make test          # Go tests, TypeScript type checks
 make vet           # go vet for every Go module
 make build         # Go binaries, PWA, Decky bundle
 make build-desktop-ui
-pnpm --filter @wolf-control/desktop build   # AppImage, requires Electron build deps
+pnpm --filter @kytkin/desktop build   # AppImage, requires Electron build deps
 scripts/probe.sh > probe.txt                 # read-only machine inventory
 ```
 

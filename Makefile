@@ -35,17 +35,17 @@ build: build-go build-web build-decky
 
 build-go:
 	mkdir -p bin
-	cd master && CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o ../bin/wolf-master .
-	cd slave && CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o ../bin/wolf-slave .
+	cd master && CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o ../bin/kytkin-master .
+	cd slave && CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o ../bin/kytkin-slave .
 
 build-web:
-	$(PNPM) --filter @wolf-control/web build
+	$(PNPM) --filter @kytkin/web build
 
 build-desktop-ui:
-	$(PNPM) --filter @wolf-control/desktop build:ui
+	$(PNPM) --filter @kytkin/desktop build:ui
 
 build-decky:
-	$(PNPM) --filter @wolf-control/decky build
+	$(PNPM) --filter @kytkin/decky build
 
 mock: build-go
-	WOLF_TOKEN=dev WOLF_IDLE_TIMEOUT=20s ./bin/wolf-master --mock
+	KYTKIN_TOKEN=dev KYTKIN_IDLE_TIMEOUT=20s ./bin/kytkin-master --mock

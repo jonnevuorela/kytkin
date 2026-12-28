@@ -35,7 +35,7 @@ importers:
 
   client/desktop:
     dependencies:
-      '@wolf-control/core':
+      '@kytkin/core':
         specifier: workspace:*
         version: link:../core
       react:
@@ -69,7 +69,7 @@ importers:
 
   client/web:
     dependencies:
-      '@wolf-control/core':
+      '@kytkin/core':
         specifier: workspace:*
         version: link:../core
       react:
@@ -103,7 +103,7 @@ importers:
       '@decky/ui':
         specifier: ^5.0.4
         version: 5.0.4
-      '@wolf-control/core':
+      '@kytkin/core':
         specifier: workspace:*
         version: link:../client/core
       react:
