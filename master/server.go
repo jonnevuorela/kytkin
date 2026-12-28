@@ -190,7 +190,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /internal/slave/checkin", s.auth(http.HandlerFunc(s.handleCheckin)))
 	mux.Handle("/v1/", http.HandlerFunc(s.handleProxy))
 	if s.cfg.WebDir != "" {
-		mux.Handle("GET /", s.staticHandler())
+		mux.Handle("/", s.staticHandler())
 	}
 	return corsMiddleware(mux)
 }
@@ -539,6 +539,11 @@ func (s *Server) serveMockLLM(w http.ResponseWriter, r *http.Request) {
 func (s *Server) staticHandler() http.Handler {
 	fs := http.FileServer(http.Dir(s.cfg.WebDir))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/api/"), strings.HasPrefix(r.URL.Path, "/internal/"):
 			http.NotFound(w, r)
