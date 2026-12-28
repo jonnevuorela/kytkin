@@ -214,8 +214,9 @@ or keyfile, or entering the passphrase over a network unlock service.
 
 ### Releases
 
-Every push to `main` is versioned per component by Release Please. Tags look
-like `master-v0.2.0`, `client-v0.2.0` and `decky-v0.2.0`. Release assets:
+Every push to `main` is versioned per component by Release Please. Tags are
+`<component>-v<version>`, for example `master-v1.0.0` and `client-v1.0.0`.
+Download assets from the repository Releases page. Release assets:
 
 | Target | Asset | Install |
 | --- | --- | --- |
