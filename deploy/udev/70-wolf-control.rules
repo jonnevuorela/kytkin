@@ -1,0 +1,2 @@
+# Create /dev/uinput at boot so Wolf and the slave agent can use virtual input devices.
+KERNEL=="uinput", MODE="0660", GROUP="input", OPTIONS+="static_node=uinput"

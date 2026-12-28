@@ -1,0 +1,18 @@
+[Unit]
+Description=Wolf Control slave agent
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# The agent reads /dev/input/event*, calls loginctl and runs the configured
+# transition commands, so it runs as root with only its own runtime directory.
+EnvironmentFile=/etc/wolf-control/slave.env
+ExecStart=/usr/local/bin/wolf-slave
+Restart=always
+RestartSec=2
+RuntimeDirectory=wolf-control
+RuntimeDirectoryMode=0750
+
+[Install]
+WantedBy=multi-user.target
