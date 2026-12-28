@@ -251,15 +251,97 @@ function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
   }
 }
 
+interface ActionButtonProps {
+  icon?: IconName;
+  label: string;
+  description?: string;
+  onClick: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+}
+
+function ActionButton({ icon, label, description, onClick, disabled = false, danger = false }: ActionButtonProps) {
+  return (
+    <ButtonItem layout="below" onClick={onClick} disabled={disabled}>
+      <span className={`k-action ${danger ? 'k-action-danger' : ''}`}>
+        {icon && (
+          <span className="k-action-icon">
+            <Icon name={icon} size={19} />
+          </span>
+        )}
+        <span className="k-action-copy">
+          <span className="k-action-title">{label}</span>
+          {description && <span className="k-action-desc">{description}</span>}
+        </span>
+      </span>
+    </ButtonItem>
+  );
+}
+
 const STYLES = `
 .k-root {
   --k-text: #f4f7fa;
   --k-muted: rgba(232, 241, 250, 0.62);
   --k-accent: #f0a24a;
   --k-accent-rgb: 240, 162, 74;
-  padding: 4px 2px 18px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  padding: 4px 0 16px;
   color: var(--k-text);
   font-family: inherit;
+}
+.k-root *,
+.k-root *::before,
+.k-root *::after {
+  box-sizing: border-box;
+}
+.k-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  color: inherit;
+}
+.k-action-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--k-accent);
+  background: rgba(var(--k-accent-rgb), 0.14);
+  border: 1px solid rgba(var(--k-accent-rgb), 0.28);
+}
+.k-action-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.k-action-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: inherit;
+}
+.k-action-desc {
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--k-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.k-action-danger .k-action-icon {
+  color: #f07171;
+  background: rgba(240, 113, 113, 0.14);
+  border-color: rgba(240, 113, 113, 0.3);
 }
 .k-tone-amber { --k-accent: #f0a24a; --k-accent-rgb: 240, 162, 74; }
 .k-tone-sage { --k-accent: #63d19a; --k-accent-rgb: 99, 209, 154; }
@@ -270,7 +352,8 @@ const STYLES = `
 .k-hero {
   position: relative;
   overflow: hidden;
-  margin: 4px 2px 10px;
+  width: 100%;
+  margin: 4px 0 10px;
   padding: 15px 16px 13px;
   border-radius: 14px;
   background:
@@ -392,7 +475,7 @@ const STYLES = `
   animation: k-spin 0.7s linear infinite;
 }
 .k-alert {
-  margin: 0 2px 10px;
+  margin: 0 0 10px;
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid rgba(240, 113, 113, 0.42);
@@ -763,22 +846,25 @@ function KytkinDeckyApp() {
             </PanelSectionRow>
             {error && (
               <PanelSectionRow>
-                <Field label="Error" description={error} />
+                <div className="k-alert" role="alert">
+                  {error}
+                </div>
               </PanelSectionRow>
             )}
             <PanelSectionRow>
-              <ButtonItem
+              <ActionButton
                 label="Save connection"
                 description="Connect to this Kytkin master"
-                icon={<Icon name="check" size={20} />}
+                icon="check"
                 onClick={saveConnection}
                 disabled={!url.trim() || !token.trim()}
               />
             </PanelSectionRow>
             {cfg && editing && !authFailed && (
               <PanelSectionRow>
-                <ButtonItem
+                <ActionButton
                   label="Cancel"
+                  icon="close"
                   onClick={() => {
                     setEditing(false);
                     setUrl(cfg.baseUrl);
@@ -829,38 +915,36 @@ function KytkinDeckyApp() {
       )}
 
       {conflict && (
-        <PanelSection title="Needs confirmation">
-          <PanelSectionRow>
-            <Field
-              label={conflict.kind === 'mode' ? 'Switch blocked' : 'Power action blocked'}
-              description={conflict.message}
-              bottomSeparator="none"
-            />
-          </PanelSectionRow>
-          {(conflict.code === 'desktop_active' || conflict.code === 'session_active') && (
+        <>
+          <div className="k-alert k-alert-warn" role="alert">
+            <strong>{conflict.kind === 'mode' ? 'Switch blocked' : 'Power action blocked'}</strong> — {conflict.message}
+          </div>
+          <PanelSection title="Needs confirmation">
+            {(conflict.code === 'desktop_active' || conflict.code === 'session_active') && (
+              <PanelSectionRow>
+                <ActionButton
+                  label="Switch with warning"
+                  description="Short cancel countdown; stop it on the PC or from the countdown card"
+                  icon="warn"
+                  onClick={() => requestGrace(conflict)}
+                  disabled={isBusy}
+                />
+              </PanelSectionRow>
+            )}
             <PanelSectionRow>
-              <ButtonItem
-                label="Switch with warning"
-                description="Short cancel countdown; stop it on the PC or from the countdown card"
-                icon={<Icon name="warn" size={20} />}
-                onClick={() => requestGrace(conflict)}
-                disabled={isBusy}
-              />
+              <ActionButton label="Dismiss" icon="close" onClick={() => setConflict(null)} disabled={isBusy} />
             </PanelSectionRow>
-          )}
-          <PanelSectionRow>
-            <ButtonItem label="Dismiss" onClick={() => setConflict(null)} disabled={isBusy} />
-          </PanelSectionRow>
-        </PanelSection>
+          </PanelSection>
+        </>
       )}
 
       <PanelSection title="Stream" spinner={isBusy && (busy?.startsWith('mode:') ?? false)}>
         {isGrace && (
           <PanelSectionRow>
-            <ButtonItem
+            <ActionButton
               label="Cancel switch"
               description="Stop the countdown and activate manual hold"
-              icon={<Icon name="close" size={20} />}
+              icon="close"
               onClick={() => void cancelGrace()}
               disabled={isBusy}
             />
@@ -868,10 +952,10 @@ function KytkinDeckyApp() {
         )}
         {canReturn && (
           <PanelSectionRow>
-            <ButtonItem
+            <ActionButton
               label="Return to desktop"
               description={streamActive ? 'Or hold Esc / Select for 3 s on the gaming PC' : 'Stop the active session and restore the desktop'}
-              icon={<Icon name="monitor" size={20} />}
+              icon="monitor"
               onClick={() => void actMode('DESKTOP', 'none')}
               disabled={isBusy}
             />
@@ -879,20 +963,20 @@ function KytkinDeckyApp() {
         )}
         {streamActive ? (
           <PanelSectionRow>
-            <ButtonItem
+            <ActionButton
               label="Launch Moonlight"
               description={status?.route_hint ? `Connect to ${status.route_hint}` : 'Open Moonlight to connect'}
-              icon={<Icon name="launch" size={20} />}
+              icon="launch"
               onClick={() => void launch()}
               disabled={isBusy}
             />
           </PanelSectionRow>
         ) : (
           <PanelSectionRow>
-            <ButtonItem
+            <ActionButton
               label="Start stream"
               description="Wake or switch the gaming PC to Wolf streaming"
-              icon={<Icon name="stream" size={20} />}
+              icon="stream"
               onClick={() => void actMode('STREAM', 'none')}
               disabled={streamDisabled}
             />
@@ -903,29 +987,29 @@ function KytkinDeckyApp() {
       <PanelSection title="Machine">
         {canWake && (
           <PanelSectionRow>
-            <ButtonItem
+            <ActionButton
               label="Wake machine"
               description="Send Wake-on-LAN and boot to the desktop"
-              icon={<Icon name="wake" size={20} />}
+              icon="wake"
               onClick={() => void actMode('DESKTOP', 'none')}
               disabled={isBusy}
             />
           </PanelSectionRow>
         )}
         <PanelSectionRow>
-          <ButtonItem
+          <ActionButton
             label="Sleep"
             description="Suspend the gaming machine"
-            icon={<Icon name="moon" size={20} />}
+            icon="moon"
             onClick={() => void actPower('suspend', 'none')}
             disabled={sleepDisabled}
           />
         </PanelSectionRow>
         <PanelSectionRow>
-          <ButtonItem
+          <ActionButton
             label="Restart"
             description="Reboot the gaming machine"
-            icon={<Icon name="restart" size={20} />}
+            icon="restart"
             onClick={() => void actPower('reboot', 'none')}
             disabled={powerDisabled}
           />
@@ -947,10 +1031,10 @@ function KytkinDeckyApp() {
 
       <PanelSection title="Connection">
         <PanelSectionRow>
-          <ButtonItem
+          <ActionButton
             label="Connection settings"
             description={cfg.baseUrl}
-            icon={<Icon name="settings" size={20} />}
+            icon="settings"
             onClick={() => {
               setUrl(cfg.baseUrl);
               setToken(cfg.token);
@@ -962,68 +1046,74 @@ function KytkinDeckyApp() {
 
       <PanelSection title="Recovery">
         <PanelSectionRow>
-          <ButtonItem
+          <ActionButton
             label={recoveryOpen ? 'Hide force actions' : 'Force actions'}
             description="Overrides that interrupt the active session"
-            icon={<Icon name="shield" size={20} />}
+            icon="shield"
             onClick={() => setRecoveryOpen((v) => !v)}
           />
         </PanelSectionRow>
         {recoveryOpen && (
           <>
             <PanelSectionRow>
-              <ButtonItem
+              <ActionButton
+                danger
                 label="Force desktop"
-                icon={<Icon name="monitor" size={20} />}
+                icon="monitor"
                 disabled={isBusy || p === 'DESKTOP_ACTIVE' || p === 'DESKTOP_IDLE'}
                 onClick={() => askForce('desktop', () => void actMode('DESKTOP', 'hard'))}
               />
             </PanelSectionRow>
             <PanelSectionRow>
-              <ButtonItem
+              <ActionButton
+                danger
                 label="Force stream"
-                icon={<Icon name="stream" size={20} />}
+                icon="stream"
                 disabled={isBusy || p === 'STREAM'}
                 onClick={() => askForce('stream', () => void actMode('STREAM', 'hard'))}
               />
             </PanelSectionRow>
             <PanelSectionRow>
-              <ButtonItem
+              <ActionButton
                 label="Start LLM"
                 description="Optional Strata add-on"
-                icon={<Icon name="chip" size={20} />}
+                icon="chip"
                 disabled={llmDisabled}
                 onClick={() => void actMode('LLM', 'none')}
               />
             </PanelSectionRow>
             <PanelSectionRow>
-              <ButtonItem
+              <ActionButton
+                danger
                 label="Force LLM"
-                icon={<Icon name="chip" size={20} />}
+                icon="chip"
                 disabled={isBusy || p === 'LLM'}
                 onClick={() => askForce('LLM', () => void actMode('LLM', 'hard'))}
               />
             </PanelSectionRow>
             <PanelSectionRow>
-              <ButtonItem
+              <ActionButton
+                danger
                 label="Force sleep"
-                icon={<Icon name="moon" size={20} />}
+                icon="moon"
                 disabled={isBusy || p === 'SLEEP'}
                 onClick={() => askForce('sleep', () => void actPower('suspend', 'hard'))}
               />
             </PanelSectionRow>
             <PanelSectionRow>
-              <ButtonItem
+              <ActionButton
+                danger
                 label="Force restart"
-                icon={<Icon name="restart" size={20} />}
+                icon="restart"
                 disabled={isBusy || p === 'SLEEP'}
                 onClick={() => askForce('restart', () => void actPower('reboot', 'hard'))}
               />
             </PanelSectionRow>
             <PanelSectionRow>
-              <ButtonItem
+              <ActionButton
+                danger
                 label="Force power off"
-                icon={<Icon name="power" size={20} />}
+                icon="power"
                 disabled={isBusy}
                 onClick={() => askForce('power off', () => void actPower('poweroff', 'hard'))}
               />
