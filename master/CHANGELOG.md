@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/jonnevuorela/wolf-control/compare/master-v1.0.0...master-v1.0.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **master:** avoid mux pattern conflict with the static web client ([16608ea](https://github.com/jonnevuorela/wolf-control/commit/16608ea72fb4aa7daee7199110735681440ee91c))
+
 ## 1.0.0 (2026-12-28)
 
 
