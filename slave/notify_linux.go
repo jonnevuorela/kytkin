@@ -9,13 +9,13 @@ import (
 	"strings"
 )
 
-// notify shows a desktop notification. If WOLF_NOTIFY_CMD is set it is run
-// with WOLF_NOTIFY_TITLE and WOLF_NOTIFY_BODY in the environment; otherwise
+// notify shows a desktop notification. If KYTKIN_NOTIFY_CMD is set it is run
+// with KYTKIN_NOTIFY_TITLE and KYTKIN_NOTIFY_BODY in the environment; otherwise
 // notify-send is used when available. Notification failures are ignored.
 func (a *Agent) notify(ctx context.Context, title, body string) {
 	if strings.TrimSpace(a.cfg.NotifyCmd) != "" {
 		c := exec.CommandContext(ctx, "sh", "-c", a.cfg.NotifyCmd)
-		c.Env = append(os.Environ(), "WOLF_NOTIFY_TITLE="+title, "WOLF_NOTIFY_BODY="+body)
+		c.Env = append(os.Environ(), "KYTKIN_NOTIFY_TITLE="+title, "KYTKIN_NOTIFY_BODY="+body)
 		_ = c.Run()
 		return
 	}

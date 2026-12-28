@@ -34,42 +34,42 @@ type config struct {
 
 func loadConfig() (config, error) {
 	cfg := config{
-		MasterURL:       strings.TrimRight(strings.TrimSpace(os.Getenv("WOLF_MASTER_URL")), "/"),
-		Token:           os.Getenv("WOLF_TOKEN"),
-		StrataURL:       strings.TrimRight(env("WOLF_STRATA_URL", "http://127.0.0.1:8080"), "/"),
-		InputDir:        env("WOLF_INPUT_DIR", "/dev/input"),
-		WolfReadyAddr:   env("WOLF_WOLF_READY_ADDR", "127.0.0.1:47984"),
-		StrataStartCmd:  os.Getenv("WOLF_STRATA_START_CMD"),
-		StrataStopCmd:   os.Getenv("WOLF_STRATA_STOP_CMD"),
-		WolfUpCmd:       os.Getenv("WOLF_WOLF_UP_CMD"),
-		WolfDownCmd:     os.Getenv("WOLF_WOLF_DOWN_CMD"),
-		DesktopStopCmd:  os.Getenv("WOLF_DESKTOP_STOP_CMD"),
-		DesktopStartCmd: os.Getenv("WOLF_DESKTOP_START_CMD"),
-		SuspendCmd:      env("WOLF_SUSPEND_CMD", "systemctl suspend"),
-		PoweroffCmd:     env("WOLF_POWEROFF_CMD", "systemctl poweroff"),
-		InhibitorCmd:    os.Getenv("WOLF_INHIBITOR_CMD"),
-		InhibitorLabel:  env("WOLF_INHIBITOR_LABEL", "Audio or capture active"),
-		NotifyCmd:       os.Getenv("WOLF_NOTIFY_CMD"),
+		MasterURL:       strings.TrimRight(strings.TrimSpace(os.Getenv("KYTKIN_MASTER_URL")), "/"),
+		Token:           os.Getenv("KYTKIN_TOKEN"),
+		StrataURL:       strings.TrimRight(env("KYTKIN_STRATA_URL", "http://127.0.0.1:8080"), "/"),
+		InputDir:        env("KYTKIN_INPUT_DIR", "/dev/input"),
+		WolfReadyAddr:   env("KYTKIN_KYTKIN_READY_ADDR", "127.0.0.1:47984"),
+		StrataStartCmd:  os.Getenv("KYTKIN_STRATA_START_CMD"),
+		StrataStopCmd:   os.Getenv("KYTKIN_STRATA_STOP_CMD"),
+		WolfUpCmd:       os.Getenv("KYTKIN_KYTKIN_UP_CMD"),
+		WolfDownCmd:     os.Getenv("KYTKIN_KYTKIN_DOWN_CMD"),
+		DesktopStopCmd:  os.Getenv("KYTKIN_DESKTOP_STOP_CMD"),
+		DesktopStartCmd: os.Getenv("KYTKIN_DESKTOP_START_CMD"),
+		SuspendCmd:      env("KYTKIN_SUSPEND_CMD", "systemctl suspend"),
+		PoweroffCmd:     env("KYTKIN_POWEROFF_CMD", "systemctl poweroff"),
+		InhibitorCmd:    os.Getenv("KYTKIN_INHIBITOR_CMD"),
+		InhibitorLabel:  env("KYTKIN_INHIBITOR_LABEL", "Audio or capture active"),
+		NotifyCmd:       os.Getenv("KYTKIN_NOTIFY_CMD"),
 	}
 	if cfg.MasterURL == "" {
-		return cfg, errors.New("WOLF_MASTER_URL is required")
+		return cfg, errors.New("KYTKIN_MASTER_URL is required")
 	}
 	if cfg.Token == "" {
-		return cfg, errors.New("WOLF_TOKEN is required")
+		return cfg, errors.New("KYTKIN_TOKEN is required")
 	}
 	var err error
-	if cfg.PollInterval, err = envDuration("WOLF_POLL_INTERVAL", time.Second); err != nil {
+	if cfg.PollInterval, err = envDuration("KYTKIN_POLL_INTERVAL", time.Second); err != nil {
 		return cfg, err
 	}
-	if cfg.IdleTimeout, err = envDuration("WOLF_IDLE_TIMEOUT", 15*time.Minute); err != nil {
+	if cfg.IdleTimeout, err = envDuration("KYTKIN_IDLE_TIMEOUT", 15*time.Minute); err != nil {
 		return cfg, err
 	}
-	jitter := env("WOLF_INPUT_JITTER_PX", "1")
+	jitter := env("KYTKIN_INPUT_JITTER_PX", "1")
 	fmt.Sscanf(jitter, "%d", &cfg.InputJitterPx)
 	if cfg.InputJitterPx < 0 {
 		cfg.InputJitterPx = 0
 	}
-	if raw := strings.TrimSpace(os.Getenv("WOLF_GAME_PROCESSES")); raw != "" {
+	if raw := strings.TrimSpace(os.Getenv("KYTKIN_GAME_PROCESSES")); raw != "" {
 		for _, p := range strings.Split(raw, ",") {
 			if p = strings.TrimSpace(p); p != "" {
 				cfg.GameProcesses = append(cfg.GameProcesses, p)

@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"wolf-control/protocol"
+	"kytkin/protocol"
 )
 
 var errAborted = errors.New("transition aborted: newer command")

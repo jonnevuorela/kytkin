@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"wolf-control/protocol"
+	"kytkin/protocol"
 )
 
 // scanGameProcess returns the first running process whose name matches one
