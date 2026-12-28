@@ -291,11 +291,12 @@ trusted LAN; never expose these ports to the public internet.
   (Developer mode, Install from ZIP) or use the custom store URL from section 3.
   All API calls go through the plugin's Python proxy because Decky's CEF page is
   HTTPS while the master is plain HTTP.
-- **Launch Moonlight** in Decky needs the Moonlight Non-Steam shortcut AppID:
-  create a Non-Steam shortcut for Moonlight, note its AppID, and set
-  `moonlight_appid` in the installed plugin's `config.json` (or export
-  `KYTKIN_MOONLIGHT_APPID`). Without it the plugin still shows the address and
-  controls the machine.
+- **Launch Moonlight** in Decky uses the Moonlight Non-Steam shortcut. The
+  plugin auto-detects the AppID from Steam's `shortcuts.vdf` under
+  `userdata/*/config/shortcuts.vdf` (most recently played Moonlight shortcut
+  wins if there are several; `moonlight_appid` in the installed plugin's
+  `config.json` or `KYTKIN_MOONLIGHT_APPID` overrides it). Without a Moonlight
+  shortcut the plugin still shows the address and controls the machine.
 
 ## 10. Updating
 

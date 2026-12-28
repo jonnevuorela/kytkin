@@ -2,8 +2,10 @@ import asyncio
 import glob
 import json
 import os
+import pwd
 import re
 import ssl
+import struct
 import subprocess
 import urllib.error
 import urllib.request
@@ -199,15 +201,146 @@ def _open_release(url: str) -> dict[str, Any]:
         return {"ok": False, "error": str(err)}
 
 
+def _read_cstring(data: bytes, pos: int) -> tuple[str, int]:
+    end = data.index(b"\x00", pos)
+    return data[pos:end].decode("utf-8", "replace"), end + 1
+
+
+def _parse_binary_vdf(data: bytes, pos: int) -> tuple[dict[str, Any], int]:
+    out: dict[str, Any] = {}
+    while pos < len(data):
+        typ = data[pos]
+        pos += 1
+        if typ == 0x08:
+            break
+        key, pos = _read_cstring(data, pos)
+        if typ == 0x00:
+            value, pos = _parse_binary_vdf(data, pos)
+        elif typ == 0x01:
+            value, pos = _read_cstring(data, pos)
+        elif typ == 0x02:
+            value = int.from_bytes(data[pos:pos + 4], "little", signed=False)
+            pos += 4
+        elif typ == 0x03:
+            value = struct.unpack("<f", data[pos:pos + 4])[0]
+            pos += 4
+        elif typ == 0x07:
+            value = int.from_bytes(data[pos:pos + 8], "little", signed=False)
+            pos += 8
+        else:
+            raise ValueError(f"unsupported binary VDF type {typ}")
+        out[key] = value
+    return out, pos
+
+
+def _shortcuts_entries(path: str) -> dict[str, Any]:
+    with open(path, "rb") as fh:
+        data = fh.read()
+    if not data or data[0] != 0x00:
+        return {}
+    root_key, pos = _read_cstring(data, 1)
+    root, _ = _parse_binary_vdf(data, pos)
+    if root_key == "shortcuts":
+        return root
+    if isinstance(root.get(root_key), dict):
+        return root[root_key]
+    return root
+
+
+def _detect_moonlight_appid() -> str:
+    """Find the Moonlight Non-Steam shortcut AppID in Steam shortcuts.vdf."""
+    userdata_roots: set[str] = set()
+    home_candidates = [os.environ.get("HOME", "").strip(), "/home/deck"]
+    home_candidates.extend(glob.glob("/home/*"))
+    for home in home_candidates:
+        if not home or not os.path.isdir(home):
+            continue
+        userdata_roots.add(os.path.join(home, ".local", "share", "Steam", "userdata"))
+        userdata_roots.add(os.path.join(home, ".steam", "steam", "userdata"))
+    shortcut_files: set[str] = set()
+    for root in userdata_roots:
+        shortcut_files.update(glob.glob(os.path.join(root, "*", "config", "shortcuts.vdf")))
+
+    names = ("AppName", "Exe", "StartDir", "FlatpakAppID", "LaunchOptions")
+    moon_re = re.compile(r"(?:^|[^a-z0-9])moonlight(?:[^a-z0-9]|$)", re.IGNORECASE)
+    candidates: list[tuple[int, int, str, int]] = []
+    for path in sorted(shortcut_files):
+        try:
+            entries = _shortcuts_entries(path)
+        except (OSError, ValueError, IndexError):
+            continue
+        for entry in entries.values():
+            if not isinstance(entry, dict):
+                continue
+            appid = entry.get("appid")
+            if not isinstance(appid, int):
+                continue
+            blob = " ".join(str(entry.get(key, "")) for key in names)
+            if not moon_re.search(blob) or entry.get("IsHidden"):
+                continue
+            last_played = entry.get("LastPlayTime", 0)
+            if not isinstance(last_played, int):
+                last_played = 0
+            app_name = str(entry.get("AppName", ""))
+            # Prefer the most recently played Moonlight shortcut; exact "Moonlight"
+            # wins ties, then the alphabetically first entry.
+            score = 1 if app_name.strip().lower() == "moonlight" else 0
+            candidates.append((last_played, score, app_name, appid & 0xFFFFFFFF))
+    if not candidates:
+        return ""
+    candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+    return str(candidates[0][3])
+
+
 def _moonlight_appid() -> str:
     appid = os.environ.get("KYTKIN_MOONLIGHT_APPID", "").strip()
     if appid:
         return appid
     try:
         with open(os.path.join(PLUGIN_DIR, "config.json"), encoding="utf-8") as fh:
-            return str(json.load(fh).get("moonlight_appid", "")).strip()
+            appid = str(json.load(fh).get("moonlight_appid", "")).strip()
+            if appid:
+                return appid
     except (OSError, ValueError):
-        return ""
+        pass
+    return _detect_moonlight_appid()
+
+
+def _launch_steam_uri(uri: str) -> None:
+    args = ["steam", uri]
+    env = os.environ.copy()
+    if os.geteuid() == 0:
+        try:
+            account = pwd.getpwnam("deck")
+        except KeyError:
+            account = None
+        if account is not None:
+            runtime_dir = f"/run/user/{account.pw_uid}"
+            env["HOME"] = account.pw_dir
+            env["USER"] = account.pw_name
+            env["LOGNAME"] = account.pw_name
+            env["XDG_RUNTIME_DIR"] = runtime_dir
+            env_args = [
+                f"HOME={env['HOME']}",
+                f"USER={env['USER']}",
+                f"LOGNAME={env['LOGNAME']}",
+                f"XDG_RUNTIME_DIR={runtime_dir}",
+            ]
+            if os.path.exists(os.path.join(runtime_dir, "bus")):
+                env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={runtime_dir}/bus"
+                env_args.append(f"DBUS_SESSION_BUS_ADDRESS={env['DBUS_SESSION_BUS_ADDRESS']}")
+            args = [
+                "runuser", "-u", account.pw_name, "--",
+                "env", *env_args,
+                "steam", uri,
+            ]
+    subprocess.Popen(
+        args,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
 
 
 class Plugin:
@@ -245,15 +378,12 @@ class Plugin:
     async def launch_moonlight(self) -> dict[str, Any]:
         appid = _moonlight_appid()
         if not appid.isdigit():
-            return {"ok": False, "error": "Set KYTKIN_MOONLIGHT_APPID or config.json with moonlight_appid in the plugin folder"}
+            return {
+                "ok": False,
+                "error": "No Moonlight Non-Steam shortcut found in Steam. Add Moonlight to Steam, or set KYTKIN_MOONLIGHT_APPID / moonlight_appid in the plugin config.json.",
+            }
         try:
-            await asyncio.to_thread(
-                subprocess.Popen,
-                ["steam", f"steam://rungameid/{appid}"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
+            await asyncio.to_thread(_launch_steam_uri, f"steam://rungameid/{appid}")
         except OSError as err:
             return {"ok": False, "error": str(err)}
         return {"ok": True}

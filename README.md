@@ -265,11 +265,12 @@ Release assets:
 
 Each target also uploads a `checksums-*.txt` file with SHA-256 sums.
 
-For Decky, the Moonlight launch uses a Non-Steam shortcut: create a Non-Steam
-game for Moonlight, note its AppID, then set `moonlight_appid` in
-`config.json` inside the installed plugin folder (or set
-`KYTKIN_MOONLIGHT_APPID` in the plugin environment). Without it the plugin still
-controls the machine and shows the connection address.
+For Decky, the Moonlight launch uses a Non-Steam shortcut and automatically
+detects the Moonlight shortcut AppID from Steam's `shortcuts.vdf` (picking the
+most recently played Moonlight shortcut when several exist). `moonlight_appid`
+in the plugin's `config.json` or `KYTKIN_MOONLIGHT_APPID` still overrides the
+auto-detection. Without any Moonlight shortcut the plugin still controls the
+machine and shows the connection address.
 
 ### Updating the Decky plugin
 
