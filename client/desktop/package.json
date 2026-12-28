@@ -1,0 +1,50 @@
+{
+  "name": "@wolf-control/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Desktop shell for Wolf Control",
+  "author": "Wolf Control contributors",
+  "main": "main.cjs",
+  "scripts": {
+    "build:ui": "tsc --noEmit && vite build",
+    "build": "pnpm run build:ui && electron-builder --linux AppImage --x64 --publish never",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@wolf-control/core": "workspace:*",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.5"
+  },
+  "build": {
+    "appId": "dev.wolfcontrol.desktop",
+    "productName": "Wolf Control",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "dist/**/*",
+      "package.json"
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Utility",
+      "executableName": "wolf-control",
+      "artifactName": "WolfControl-${version}-x86_64.${ext}",
+      "synopsis": "Control plane client",
+      "icon": "build/icon.png"
+    }
+  }
+}
