@@ -233,11 +233,13 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
   const wakingTo = status?.presence === 'WAKING' ? status.desired_mode : null;
   const streamDisabled = isBusy || presence === 'STREAM' || wakingTo === 'STREAM';
   const llmDisabled = isBusy || presence === 'LLM' || wakingTo === 'LLM';
-  const sleepDisabled = isBusy || presence === 'SLEEP' || wakingTo === 'SLEEP';
+  const sleepDisabled = isBusy || presence === 'SLEEP' || presence === 'OFFLINE' || wakingTo === 'SLEEP';
+  const restartDisabled = isBusy || presence === 'SLEEP' || presence === 'OFFLINE';
   const canReturnToDesktop =
     presence === 'STREAM' ||
     presence === 'LLM' ||
     (presence === 'WAKING' && (status?.desired_mode === 'STREAM' || status?.desired_mode === 'LLM'));
+  const canWake = presence === 'SLEEP' || presence === 'OFFLINE';
 
   let resultPanel: React.ReactNode = null;
   if (status) {
@@ -263,6 +265,13 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
           <h2 className="kt-h2">Transition failed</h2>
           <p className="kt-copy">{status.last_error || 'The agent did not reach the target state.'}</p>
           <p className="kt-copy kt-muted">Check the agent on the gaming machine, then request the target again.</p>
+        </section>
+      );
+    } else if (status.presence === 'SLEEP') {
+      resultPanel = (
+        <section className="kt-panel" aria-label="Machine sleeping">
+          <h2 className="kt-h2">Gaming machine sleeping</h2>
+          <p className="kt-copy">Use Wake machine to send Wake-on-LAN, or Start stream / Start LLM to wake and switch directly.</p>
         </section>
       );
     } else if (status.presence === 'DESKTOP_ACTIVE' || status.presence === 'DESKTOP_IDLE') {
@@ -324,6 +333,16 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
             <Instrument status={status} now={now} />
 
             <section className="kt-panel kt-controls" aria-label="Primary actions">
+              {canWake && (
+                <button
+                  type="button"
+                  className="kt-btn kt-btn--primary kt-btn--lg kt-btn--full"
+                  onClick={() => void actMode('DESKTOP', 'none', 'wake machine')}
+                  disabled={isBusy}
+                >
+                  Wake machine
+                </button>
+              )}
               {canReturnToDesktop && (
                 <button
                   type="button"
@@ -365,7 +384,7 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
                   type="button"
                   className="kt-btn kt-btn--ghost"
                   onClick={() => void actPower('reboot', 'none', 'restart')}
-                  disabled={isBusy || presence === 'SLEEP'}
+                  disabled={restartDisabled}
                 >
                   Restart
                 </button>
@@ -377,6 +396,11 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
           </section>
 
           <section className="kt-col kt-col--side">
+            {status.last_error && status.presence !== 'OFFLINE' && status.presence !== 'ERROR' && (
+              <div className="kt-alert" role="alert">
+                <span>Last transition error: {status.last_error}</span>
+              </div>
+            )}
             {status.presence === 'GRACE_COUNTDOWN' && (
               <GraceCard status={status} now={now} busy={isBusy} onCancel={() => void cancelGrace()} />
             )}

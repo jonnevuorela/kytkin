@@ -480,12 +480,27 @@ func (m *Machine) reconcile(now time.Time) {
 	}
 
 	rep := m.report
-	if m.desired == protocol.ModeSleep && m.presence == protocol.PresenceSleep && rep.Mode != protocol.ModeSleep {
-		// The machine woke up locally while the control plane still wanted it asleep.
+	wokeFromPower := m.presence == protocol.PresenceSleep || m.presence == protocol.PresenceOffline ||
+		m.presence == protocol.PresenceError ||
+		(m.presence == protocol.PresenceWaking && rep.Phase == "" && rep.AppliedVersion >= m.version)
+	if m.desired == protocol.ModeSleep && m.pendingPower != "" && rep.Mode != protocol.ModeSleep && wokeFromPower {
+		// The machine woke up locally (or finished rebooting) after the slave had
+		// reported SLEEP. The heartbeat expires while the host is suspended or
+		// rebooting, so adopt the reported mode from OFFLINE as well.
 		m.desired = rep.Mode
 		m.pendingPower = protocol.PowerNone
+		m.phase = ""
 		m.bump()
 		m.log("state", "Machine woke locally; adopting "+string(rep.Mode), now)
+	}
+	if rep.Error != "" && rep.AppliedVersion >= m.version && rep.Mode != m.desired {
+		// The slave failed to reach the requested target and rolled back to a
+		// usable mode. Adopt that mode so it does not retry the broken command.
+		m.desired = rep.Mode
+		m.pendingPower = protocol.PowerNone
+		m.phase = ""
+		m.bump()
+		m.log("state", "Transition failed; machine is back in "+string(rep.Mode), now)
 	}
 	switch rep.Mode {
 	case protocol.ModeSleep:

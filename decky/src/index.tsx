@@ -1047,11 +1047,12 @@ function KytkinDeckyApp() {
   const p = status?.presence;
   const desired = status?.desired_mode;
   const canReturn = p === 'STREAM' || p === 'LLM' || (p === 'WAKING' && (desired === 'STREAM' || desired === 'LLM'));
+  const canWake = p === 'SLEEP' || p === 'OFFLINE';
   const wakingTo = p === 'WAKING' ? desired : null;
   const isBusy = busy !== null;
   const streamDisabled = isBusy || p === 'STREAM' || wakingTo === 'STREAM';
   const llmDisabled = isBusy || p === 'LLM' || wakingTo === 'LLM';
-  const sleepDisabled = isBusy || p === 'SLEEP' || wakingTo === 'SLEEP';
+  const sleepDisabled = isBusy || p === 'SLEEP' || p === 'OFFLINE' || wakingTo === 'SLEEP';
 
   const tone: Tone = status
     ? toneFor(status.presence)
@@ -1305,13 +1306,24 @@ function KytkinDeckyApp() {
               onClick={() => void cancelGrace()}
             />
           )}
+          {canWake && (
+            <ActionTile
+              wide
+              tone="amber"
+              icon="power"
+              label="Wake machine"
+              hint="Send Wake-on-LAN and boot to the desktop"
+              disabled={isBusy}
+              onClick={() => void actMode('DESKTOP', 'none')}
+            />
+          )}
           {canReturn && (
             <ActionTile
               wide
               tone="amber"
               icon="monitor"
               label="Return to desktop"
-              hint="Stop the active session and restore the local desktop"
+              hint={p === 'STREAM' ? 'Or hold Esc / Select for 3 s on the host' : 'Stop the active session and restore the local desktop'}
               disabled={isBusy}
               onClick={() => void actMode('DESKTOP', 'none')}
             />
@@ -1356,7 +1368,7 @@ function KytkinDeckyApp() {
             icon="restart"
             label="Restart"
             hint="Reboot machine"
-            disabled={isBusy || p === 'SLEEP'}
+            disabled={isBusy || p === 'SLEEP' || p === 'OFFLINE'}
             onClick={() => void actPower('reboot', 'none')}
           />
         </div>

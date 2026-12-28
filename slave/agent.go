@@ -88,7 +88,6 @@ type Agent struct {
 	lastError          string
 	failedTarget       protocol.Mode
 	failedVersion      uint64
-	failedUntil        time.Time
 	escapeRequested    bool
 
 	signalCh chan struct{}
@@ -310,13 +309,16 @@ func (a *Agent) step(ctx context.Context) {
 		a.mu.Unlock()
 		return
 	}
-	if a.failedTarget == desired && a.failedVersion == version {
-		if now.Before(a.failedUntil) {
-			a.mu.Unlock()
-			return
-		}
-		a.failedUntil = time.Time{}
+	if a.failedTarget != "" && (a.failedTarget != desired || a.failedVersion != version) {
+		a.failedTarget = ""
+		a.failedVersion = 0
 		a.lastError = ""
+	}
+	if a.failedTarget == desired && a.failedVersion == version {
+		// Do not retry a failed command on our own; wait for the master to send
+		// a new state version (or let it adopt the rolled-back mode).
+		a.mu.Unlock()
+		return
 	}
 	a.mu.Unlock()
 
@@ -337,6 +339,9 @@ func (a *Agent) step(ctx context.Context) {
 		return
 	}
 	if errors.Is(err, errAborted) || errors.Is(err, context.Canceled) {
+		if desired == protocol.ModeStream || desired == protocol.ModeLLM {
+			a.restoreDesktop(ctx)
+		}
 		a.mu.Lock()
 		a.phase = ""
 		a.mu.Unlock()
@@ -344,6 +349,19 @@ func (a *Agent) step(ctx context.Context) {
 		return
 	}
 	a.fail(ctx, desired, version, err)
+}
+
+// restoreDesktop is the best-effort rollback for a failed or aborted session
+// transition: stop whatever was starting and bring the desktop back.
+func (a *Agent) restoreDesktop(ctx context.Context) {
+	_ = a.runCmd(ctx, a.cfg.WolfDownCmd, 90*time.Second)
+	_ = a.runCmd(ctx, a.cfg.StrataStopCmd, 60*time.Second)
+	_ = a.runCmd(ctx, a.cfg.DesktopStartCmd, 30*time.Second)
+	a.mu.Lock()
+	a.mode = protocol.ModeDesktop
+	a.phase = ""
+	a.power = protocol.PowerNone
+	a.mu.Unlock()
 }
 
 func (a *Agent) toDesktop(ctx context.Context, from protocol.Mode, version uint64) error {
@@ -480,6 +498,13 @@ func (a *Agent) toSleep(ctx context.Context, _ protocol.Mode, version uint64, po
 		return nil
 	}
 
+	if strings.TrimSpace(cmd) == "" {
+		a.mu.Lock()
+		a.mode = protocol.ModeDesktop
+		a.phase = ""
+		a.mu.Unlock()
+		return fmt.Errorf("%s command is not configured", power)
+	}
 	a.log.Info("executing power command", "phase", phase)
 	if err := a.runCmdLong(ctx, cmd); err != nil {
 		a.mu.Lock()
@@ -513,19 +538,24 @@ func (a *Agent) setMode(ctx context.Context, mode protocol.Mode) {
 	a.lastError = ""
 	a.failedTarget = ""
 	a.failedVersion = 0
-	a.failedUntil = time.Time{}
 	a.mu.Unlock()
 	a.reportOnce(ctx)
 	a.signal()
 }
 
 func (a *Agent) fail(ctx context.Context, target protocol.Mode, version uint64, err error) {
+	if target == protocol.ModeStream || target == protocol.ModeLLM {
+		a.restoreDesktop(ctx)
+	}
 	a.mu.Lock()
 	a.lastError = err.Error()
 	a.phase = ""
+	a.power = protocol.PowerNone
+	if target == protocol.ModeStream || target == protocol.ModeLLM {
+		a.mode = protocol.ModeDesktop
+	}
 	a.failedTarget = target
 	a.failedVersion = version
-	a.failedUntil = time.Now().Add(15 * time.Second)
 	a.mu.Unlock()
 	a.log.Warn("transition failed", "target", target, "err", err)
 	a.reportOnce(ctx)

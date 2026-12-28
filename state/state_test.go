@@ -825,10 +825,103 @@ func TestRebootPowerAction(t *testing.T) {
 	if s := f.m.Status(f.now); s.Presence != protocol.PresenceSleep {
 		t.Fatalf("status before reboot = %+v", s)
 	}
-	// After the reboot the slave starts on the desktop and the master adopts it.
-	f.checkin(protocol.SlaveReport{Mode: protocol.ModeDesktop})
-	if s := f.m.Status(f.now); s.Presence != protocol.PresenceDesktopActive || s.DesiredMode != protocol.ModeDesktop {
-		t.Fatalf("status = %+v", s)
+	// Sleep/reboot states do not expire on the heartbeat timeout; the master
+	// waits for the slave to come back and report a mode.
+	f.advance(testBeat + time.Second)
+	f.m.Tick(f.now)
+	if s := f.m.Status(f.now); s.Presence != protocol.PresenceSleep || s.DesiredMode != protocol.ModeSleep || s.PendingPower != protocol.PowerReboot {
+		t.Fatalf("status while rebooting = %+v", s)
+	}
+	// After the reboot the slave starts on the desktop and the master adopts it
+	// instead of issuing the reboot again.
+	resp = f.checkin(protocol.SlaveReport{Mode: protocol.ModeDesktop})
+	if resp.DesiredMode != protocol.ModeDesktop || resp.PowerAction == protocol.PowerReboot {
+		t.Fatalf("response after reboot = %+v", resp)
+	}
+	if s := f.m.Status(f.now); s.Presence != protocol.PresenceDesktopActive || s.DesiredMode != protocol.ModeDesktop || s.PendingPower != "" {
+		t.Fatalf("status after reboot = %+v", s)
+	}
+}
+
+func TestSleepSurvivesHeartbeatAndResumes(t *testing.T) {
+	f := newFixture(t)
+	f.checkin(idleReport(1000))
+	if _, err := f.m.RequestPower(protocol.PowerSuspend, protocol.OverrideNone, "sleep", f.now); err != nil {
+		t.Fatal(err)
+	}
+	f.checkin(protocol.SlaveReport{Mode: protocol.ModeDesktop, Phase: protocol.PhaseSuspending})
+	f.checkin(protocol.SlaveReport{Mode: protocol.ModeSleep})
+	f.advance(testBeat + time.Second)
+	f.m.Tick(f.now)
+	s := f.m.Status(f.now)
+	if s.Presence != protocol.PresenceSleep || s.DesiredMode != protocol.ModeSleep || s.PendingPower != protocol.PowerSuspend {
+		t.Fatalf("status while sleeping = %+v", s)
+	}
+	resp := f.checkin(activeReport(1))
+	if resp.DesiredMode != protocol.ModeDesktop || resp.PowerAction == protocol.PowerSuspend {
+		t.Fatalf("response after resume = %+v", resp)
+	}
+	if s := f.m.Status(f.now); s.Presence != protocol.PresenceDesktopActive || s.DesiredMode != protocol.ModeDesktop || s.PendingPower != "" {
+		t.Fatalf("status after resume = %+v", s)
+	}
+}
+
+func TestWakeFromSleepSendsWoLAndSwitchesToStream(t *testing.T) {
+	f := newFixture(t)
+	f.checkin(idleReport(1000))
+	if _, err := f.m.RequestPower(protocol.PowerSuspend, protocol.OverrideNone, "sleep", f.now); err != nil {
+		t.Fatal(err)
+	}
+	f.checkin(protocol.SlaveReport{Mode: protocol.ModeDesktop, Phase: protocol.PhaseSuspending})
+	f.checkin(protocol.SlaveReport{Mode: protocol.ModeSleep})
+	out, err := f.m.RequestMode(protocol.ModeStream, protocol.OverrideNone, "play", f.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.Wake {
+		t.Fatal("requesting STREAM from SLEEP must send a wake packet")
+	}
+	if s := f.m.Status(f.now); s.Presence != protocol.PresenceWaking || s.DesiredMode != protocol.ModeStream || s.Phase != protocol.PhaseWolSent {
+		t.Fatalf("status after wake request = %+v", s)
+	}
+	f.checkin(protocol.SlaveReport{Mode: protocol.ModeDesktop, Phase: protocol.PhaseUnloadingDesktop})
+	f.checkin(streamReport(true, ""))
+	if s := f.m.Status(f.now); s.Presence != protocol.PresenceStream || s.DesiredMode != protocol.ModeStream {
+		t.Fatalf("status after stream = %+v", s)
+	}
+}
+
+func TestSlaveFailureRollsBackToDesktop(t *testing.T) {
+	f := newFixture(t)
+	f.checkin(idleReport(1000))
+	if _, err := f.m.RequestMode(protocol.ModeStream, protocol.OverrideNone, "play", f.now); err != nil {
+		t.Fatal(err)
+	}
+	version := f.m.Status(f.now).StateVersion
+	resp := f.checkin(protocol.SlaveReport{
+		Mode:           protocol.ModeDesktop,
+		AppliedVersion: version,
+		Error:          "Wolf did not become ready",
+	})
+	if resp.DesiredMode != protocol.ModeDesktop {
+		t.Fatalf("desired after failure = %s", resp.DesiredMode)
+	}
+	s := f.m.Status(f.now)
+	if s.Presence != protocol.PresenceDesktopActive || s.DesiredMode != protocol.ModeDesktop || s.StateVersion != version+1 {
+		t.Fatalf("status after failure = %+v", s)
+	}
+	if !strings.Contains(s.LastError, "Wolf") {
+		t.Fatalf("last error = %q", s.LastError)
+	}
+	// A stale failure report from the previous version must not bump the version
+	// or cancel a newly requested switch.
+	if _, err := f.m.RequestMode(protocol.ModeStream, protocol.OverrideHard, "retry", f.now); err != nil {
+		t.Fatal(err)
+	}
+	next := f.m.Status(f.now).StateVersion
+	f.checkin(protocol.SlaveReport{Mode: protocol.ModeDesktop, AppliedVersion: version, Error: "Wolf did not become ready"})
+	if s := f.m.Status(f.now); s.DesiredMode != protocol.ModeStream || s.StateVersion != next {
+		t.Fatalf("stale error cancelled retry: %+v", s)
 	}
 }
 

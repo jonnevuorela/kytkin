@@ -297,6 +297,9 @@ export function StreamPanel({ status, busy, onCopy, onLaunch }: StreamPanelProps
           Launch Moonlight
         </button>
       </div>
+      <p className="kt-copy kt-muted">
+        To leave the stream from the gaming PC, hold Esc (or gamepad Select) for 3 seconds, or use Return to desktop here.
+      </p>
     </section>
   );
 }
