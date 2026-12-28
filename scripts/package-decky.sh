@@ -10,6 +10,7 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 
 mkdir -p "$STAGE/kytkin" "$OUT"
+OUT=$(cd "$OUT" && pwd)
 cp "$ROOT/decky/plugin.json" "$ROOT/decky/main.py" "$ROOT/decky/package.json" "$STAGE/kytkin/"
 cp -R "$ROOT/decky/dist" "$STAGE/kytkin/dist"
 
