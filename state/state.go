@@ -29,7 +29,7 @@ func (c Config) withDefaults() Config {
 		c.IdleTimeout = 15 * time.Minute
 	}
 	if c.GraceDuration <= 0 {
-		c.GraceDuration = 25 * time.Second
+		c.GraceDuration = 5 * time.Second
 	}
 	if c.ManualHoldDuration <= 0 {
 		c.ManualHoldDuration = 30 * time.Minute

@@ -62,7 +62,6 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
   const [status, setStatus] = useState<Status | null>(null);
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
   const [conflict, setConflict] = useState<Conflict | null>(null);
-  const [confirming, setConfirming] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -76,7 +75,6 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
     setStatus(null);
     setTimeline([]);
     setConflict(null);
-    setConfirming(false);
     setActionError(null);
     setConnection('connecting');
     return client.subscribe({
@@ -107,7 +105,6 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
     if (!conflict || !status) return;
     if (conflict.presence && conflict.presence !== status.presence) {
       setConflict(null);
-      setConfirming(false);
     }
   }, [status, conflict]);
 
@@ -132,10 +129,8 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
       }
       if (e.status === 409 && action) {
         if (override === 'none') {
-          setConfirming(false);
           setConflict({ ...action, code: e.code, message: e.message, presence: status?.presence ?? '' });
         } else {
-          setConfirming(false);
           setConflict((prev) => (prev ? { ...prev, code: e.code, message: e.message, presence: status?.presence ?? prev.presence } : prev));
           setActionError(e.message);
         }
@@ -154,7 +149,6 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
     try {
       await client.requestMode(mode, override, reason);
       setConflict(null);
-      setConfirming(false);
     } catch (e) {
       handleError(e, override, { kind: 'mode', mode });
     } finally {
@@ -169,7 +163,6 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
     try {
       await client.requestPower(action, override, reason);
       setConflict(null);
-      setConfirming(false);
     } catch (e) {
       handleError(e, override, { kind: 'power', action });
     } finally {
@@ -192,8 +185,8 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
 
   const confirmGrace = () => {
     if (!conflict) return;
-    if (conflict.kind === 'mode' && conflict.mode) void actMode(conflict.mode, 'grace', 'grace period requested');
-    else if (conflict.kind === 'power' && conflict.action) void actPower(conflict.action, 'grace', 'grace period requested');
+    if (conflict.kind === 'mode' && conflict.mode) void actMode(conflict.mode, 'grace', 'switch with warning');
+    else if (conflict.kind === 'power' && conflict.action) void actPower(conflict.action, 'grace', 'switch with warning');
   };
 
   const copy = async (text: string, label: string) => {
@@ -278,7 +271,7 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
           <h2 className="kt-h2">{status.presence === 'DESKTOP_ACTIVE' ? 'Desktop in use' : 'Desktop idle'}</h2>
           <p className="kt-copy">
             {status.presence === 'DESKTOP_ACTIVE'
-              ? 'A primary switch is blocked while the desktop is active. You can request a 25 second warning.'
+              ? 'A primary switch is blocked while the desktop is active. You can switch with a short cancel countdown.'
               : 'The desktop is idle and can be released for a stream or LLM session.'}
           </p>
           {status.inhibitors.length > 0 && (
@@ -399,15 +392,9 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
             {conflict && (
               <ConflictPanel
                 conflict={conflict}
-                confirming={confirming}
                 busy={isBusy}
-                onAskConfirm={() => setConfirming(true)}
-                onDismiss={() => {
-                  setConfirming(false);
-                  setConflict(null);
-                }}
+                onDismiss={() => setConflict(null)}
                 onConfirmGrace={confirmGrace}
-                onCancelConfirm={() => setConfirming(false)}
               />
             )}
             <RecoveryPanel

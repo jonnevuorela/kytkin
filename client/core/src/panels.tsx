@@ -121,8 +121,7 @@ export function RecoveryPanel({ busy, onForceMode, onForcePower }: RecoveryPanel
       <summary className="kt-recovery__summary">Override and recovery</summary>
       <div className="kt-recovery__body">
         <p className="kt-copy">
-          A force switch skips the 25 second warning and can interrupt an active desktop session. Unsaved work can be
-          lost.
+          A force switch skips the warning and can interrupt an active desktop session. Unsaved work can be lost.
         </p>
         <div className="kt-segmented" role="group" aria-label="Force target">
           {FORCE_TARGETS.map((t) => (
@@ -159,23 +158,12 @@ export interface Conflict {
 
 interface ConflictPanelProps {
   conflict: Conflict;
-  confirming: boolean;
   busy: boolean;
-  onAskConfirm: () => void;
   onDismiss: () => void;
   onConfirmGrace: () => void;
-  onCancelConfirm: () => void;
 }
 
-export function ConflictPanel({
-  conflict,
-  confirming,
-  busy,
-  onAskConfirm,
-  onDismiss,
-  onConfirmGrace,
-  onCancelConfirm,
-}: ConflictPanelProps) {
+export function ConflictPanel({ conflict, busy, onDismiss, onConfirmGrace }: ConflictPanelProps) {
   const target =
     conflict.kind === 'mode'
       ? conflict.mode === 'STREAM'
@@ -190,37 +178,19 @@ export function ConflictPanel({
           : 'Power off';
   const canGrace = conflict.code === 'desktop_active' || conflict.code === 'session_active';
 
-  if (confirming) {
-    return (
-      <section className="kt-panel kt-conflict" role="alert" aria-label="Confirm grace period">
-        <h2 className="kt-h2">Switch to {target} with a 25 s warning</h2>
-        <p className="kt-copy">
-          The machine stays usable for 25 seconds, then the desktop session is closed and {target} starts. Save your
-          work now.
-        </p>
-        <p className="kt-copy kt-muted">
-          The switch can be cancelled from the machine by moving the mouse or pressing a key, or from this panel.
-        </p>
-        <div className="kt-actions">
-          <button type="button" className="kt-btn kt-btn--primary" onClick={onConfirmGrace} disabled={busy}>
-            Start 25 s warning
-          </button>
-          <button type="button" className="kt-btn" onClick={onCancelConfirm} disabled={busy}>
-            Keep desktop
-          </button>
-        </div>
-      </section>
-    );
-  }
-
   return (
     <section className="kt-panel kt-conflict" role="alert" aria-label="Switch blocked">
       <h2 className="kt-h2">{conflict.kind === 'mode' ? 'Switch blocked' : 'Power action blocked'}</h2>
       <p className="kt-conflict__reason">{conflict.message}</p>
+      {canGrace && (
+        <p className="kt-copy kt-muted">
+          Starting {target} shows a short cancel countdown. Move the mouse or press a key on the machine to stop it.
+        </p>
+      )}
       <div className="kt-actions">
         {canGrace && (
-          <button type="button" className="kt-btn kt-btn--primary" onClick={onAskConfirm} disabled={busy}>
-            Request switch (25 s warning)
+          <button type="button" className="kt-btn kt-btn--primary" onClick={onConfirmGrace} disabled={busy}>
+            Switch to {target} with warning
           </button>
         )}
         <button type="button" className="kt-btn" onClick={onDismiss} disabled={busy}>
@@ -244,7 +214,7 @@ interface GraceCardProps {
 export function GraceCard({ status, now, busy, onCancel }: GraceCardProps) {
   const deadline = status.grace_deadline ? new Date(status.grace_deadline).getTime() : 0;
   const remainingMs = deadline ? Math.max(0, deadline - now) : (status.grace_remaining_s ?? 0) * 1000;
-  const totalMs = (status.grace_total_s ?? 25) * 1000;
+  const totalMs = (status.grace_total_s ?? 5) * 1000;
   const fraction = totalMs > 0 ? Math.min(1, Math.max(0, remainingMs / totalMs)) : 0;
   const sec = (remainingMs / 1000).toFixed(1);
   const target = targetLabel(status);
@@ -260,8 +230,7 @@ export function GraceCard({ status, now, busy, onCancel }: GraceCardProps) {
         <span className="kt-progress__fill" style={{ transform: `scaleX(${fraction})` }} />
       </div>
       <p className="kt-copy kt-muted">
-        Cancel here, or move the mouse or press a key on the machine. A local cancel activates manual hold for 30
-        minutes.
+        Cancel here, or move the mouse or press a key on the machine. A local cancel activates manual hold.
       </p>
       <div className="kt-actions">
         <button type="button" className="kt-btn kt-btn--danger" onClick={onCancel} disabled={busy}>

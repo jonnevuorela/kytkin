@@ -42,7 +42,7 @@ function steadyCount(status: Status): number {
 function graceFraction(status: Status, now: number): number {
   if (status.grace_deadline) {
     const deadline = new Date(status.grace_deadline).getTime();
-    const total = (status.grace_total_s ?? 25) * 1000;
+    const total = (status.grace_total_s ?? 5) * 1000;
     if (Number.isFinite(deadline) && total > 0) {
       return Math.min(1, Math.max(0, (deadline - now) / total));
     }

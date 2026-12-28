@@ -53,7 +53,7 @@ func loadConfig(mock bool) (config, error) {
 		dst *time.Duration
 	}{
 		{"KYTKIN_IDLE_TIMEOUT", 15 * time.Minute, &cfg.IdleTimeout},
-		{"KYTKIN_GRACE_DURATION", 25 * time.Second, &cfg.GraceDuration},
+		{"KYTKIN_GRACE_DURATION", 5 * time.Second, &cfg.GraceDuration},
 		{"KYTKIN_MANUAL_HOLD", 30 * time.Minute, &cfg.ManualHold},
 		{"KYTKIN_HEARTBEAT_TIMEOUT", 20 * time.Second, &cfg.Heartbeat},
 		{"KYTKIN_WAKE_TIMEOUT", 2 * time.Minute, &cfg.WakeTimeout},

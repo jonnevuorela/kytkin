@@ -17,6 +17,7 @@
 .kt-app {
   box-sizing: border-box;
   min-height: 100vh;
+  min-height: 100dvh;
   max-width: 1280px;
   margin: 0 auto;
   padding: 24px;
@@ -28,8 +29,17 @@
   font-family: var(--kt-font-sans);
   font-size: 15px;
   line-height: 1.45;
+  touch-action: pan-x pan-y;
+  -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.kt-app :is(input, textarea, .kt-code, .kt-inline-code, .kt-log) {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .kt-app *,
@@ -817,7 +827,7 @@
   background: var(--kt-base);
   color: var(--kt-text);
   font: inherit;
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .kt-input::placeholder {

@@ -53,12 +53,15 @@ Presence values: `SLEEP`, `WAKING`, `DESKTOP_ACTIVE`, `DESKTOP_IDLE`, `STREAM`,
   `override: "none"`. A busy desktop or an active session is rejected with
   HTTP 409 and an exact reason, for example
   `Desktop active · input 42 s ago · Steam running`.
-- **Grace switch** shows a 25 second countdown. Moving the mouse or pressing a
-  key on the machine, or pressing Cancel in the UI, cancels the switch and
-  activates a 30 minute `MANUAL_HOLD` that blocks automatic and grace requests.
+- **Grace switch** shows a short countdown (5 seconds by default, set with
+  `KYTKIN_GRACE_DURATION`). Moving the mouse or pressing a key on the machine,
+  or pressing Cancel in the UI, cancels the switch and activates a 30 minute
+  `MANUAL_HOLD` that blocks automatic and grace requests. Starting the grace
+  period takes one click; there is no extra confirmation dialog in between.
 - **Return to desktop** is available while the machine is in `STREAM` or `LLM` (and while transitioning to either).
-- **Hard override** is hidden under *Override and recovery* in the UI. It needs
-  an explicit acknowledgement checkbox and a 2 second hold-to-confirm gesture.
+- **Hard override** is collapsed under *Override and recovery* in the UI. It
+  needs an explicit acknowledgement checkbox and a 2 second hold-to-confirm
+  gesture in the web client, or a destructive confirmation on the Deck.
 - **State versions** are monotonic. The slave ignores responses older than the
   newest version it has applied. Versions start from the master's wall clock in
   milliseconds so a master restart cannot go backwards.
