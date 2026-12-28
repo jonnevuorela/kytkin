@@ -42,15 +42,39 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Typecheck
         run: pnpm -r typecheck
-      - name: Build web and desktop UI
+      - name: Build web, desktop UI and Decky plugin
         run: |
           pnpm --filter @kytkin/web build
           pnpm --filter @kytkin/desktop build:ui
-      - name: Build Decky plugin
-        run: pnpm --filter @kytkin/decky build
-      - name: Check Decky backend syntax
-        run: python3 -m py_compile decky/main.py
+          pnpm --filter @kytkin/decky build
+      - name: Package and validate Decky plugin
+        run: |
+          bash scripts/package-decky.sh 0.0.0 dist-ci
+          python3 scripts/check-decky-zip.py dist-ci/kytkin-decky-v0.0.0.zip
       - name: Check shell scripts
         run: |
           bash -n scripts/probe.sh
           bash -n scripts/tpm-enroll.sh
+          bash -n scripts/package-decky.sh
+          bash -n scripts/check-appimage.sh
+
+  steamos:
+    # Builds the real AppImage and validates it with the same checks the release
+    # workflow runs before uploading assets (Electron smoke test + SteamOS GLIBC ceiling).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build PWA and AppImage
+        run: |
+          pnpm --filter @kytkin/web build
+          pnpm --filter @kytkin/desktop build
+      - name: Validate AppImage for SteamOS
+        run: bash scripts/check-appimage.sh client/desktop/release/Kytkin-0.0.0-x86_64.AppImage
