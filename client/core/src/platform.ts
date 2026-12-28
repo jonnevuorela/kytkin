@@ -1,5 +1,7 @@
 export interface PlatformAdapter {
   name: 'web' | 'desktop' | 'decky';
+  /** True when the UI is served by the master itself (same-origin web/PWA). */
+  sameOrigin?: boolean;
   /** Launch Moonlight or hand the user a usable connection address. */
   launchMoonlight(target?: string): void | Promise<void>;
   copyText(text: string): Promise<void>;
@@ -25,6 +27,7 @@ export async function copyTextFallback(text: string): Promise<void> {
 
 export const browserAdapter: PlatformAdapter = {
   name: 'web',
+  sameOrigin: true,
   async launchMoonlight(target?: string) {
     if (target && /^[a-z][a-z0-9+.-]*:/i.test(target)) {
       window.location.href = target;

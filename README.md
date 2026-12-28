@@ -90,8 +90,8 @@ pnpm install
 pnpm --filter @kytkin/web dev   # http://localhost:5173
 ```
 
-Enter `http://localhost:5173` as the master URL (Vite proxies `/api` and `/v1`
-to the mock master) and `dev` as the token. You can also serve the production
+Open http://localhost:5173 and enter `dev` as the token (Vite proxies `/api` and
+`/v1` to the mock master). You can also serve the production
 build directly from the master:
 
 ```sh
@@ -216,7 +216,7 @@ or keyfile, or entering the passphrase over a network unlock service.
 ### Releases
 
 Every push to `main` is versioned per component by Release Please. Tags are
-`<component>-v<version>`, for example `master-v1.0.0` and `client-v1.0.0`.
+`<component>-v<version>`, for example `master-v0.2.0` and `client-v0.2.0` (versions stay below 1.0 until the first working release).
 Download assets from the repository Releases page. Release assets:
 
 | Target | Asset | Install |

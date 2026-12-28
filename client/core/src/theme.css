@@ -205,6 +205,13 @@
   color: var(--kt-text);
 }
 
+.kt-inline-code {
+  font-family: var(--kt-font-mono);
+  font-size: 12px;
+  color: var(--kt-text);
+  overflow-wrap: anywhere;
+}
+
 .kt-code {
   display: block;
   padding: 8px 12px;

@@ -18,13 +18,13 @@ import type { PlatformAdapter } from './platform';
 
 const STORAGE_KEY = 'kytkin.config.v1';
 
-function loadConfig(): ClientConfig | null {
+function loadConfig(sameOrigin: boolean): ClientConfig | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const data = JSON.parse(raw) as Partial<ClientConfig>;
-    if (typeof data.baseUrl === 'string' && typeof data.token === 'string' && data.baseUrl && data.token) {
-      return { baseUrl: data.baseUrl, token: data.token };
+    if (typeof data.token === 'string' && data.token && (sameOrigin || (typeof data.baseUrl === 'string' && data.baseUrl))) {
+      return { baseUrl: sameOrigin ? window.location.origin : (data.baseUrl as string), token: data.token };
     }
   } catch {
     // ignore broken stored config
@@ -54,7 +54,9 @@ export interface KytkinAppProps {
 }
 
 export function KytkinApp({ adapter, embedded = false, initialConfig = null }: KytkinAppProps) {
-  const [cfg, setCfg] = useState<ClientConfig | null>(() => initialConfig ?? loadConfig());
+  const sameOrigin = adapter.sameOrigin === true;
+  const fixedUrl = sameOrigin ? window.location.origin : undefined;
+  const [cfg, setCfg] = useState<ClientConfig | null>(() => initialConfig ?? loadConfig(sameOrigin));
   const [editing, setEditing] = useState(false);
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [status, setStatus] = useState<Status | null>(null);
@@ -212,8 +214,9 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
   };
 
   const saveConfig = (next: ClientConfig) => {
-    storeConfig(next);
-    setCfg(next);
+    const saved = sameOrigin ? { ...next, baseUrl: window.location.origin } : next;
+    storeConfig(saved);
+    setCfg(saved);
     setEditing(false);
     setConnection('connecting');
   };
@@ -225,6 +228,7 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
         initial={cfg}
         title={editing ? 'Connection' : authFailed ? 'Token rejected' : 'Connect to master'}
         message={authFailed ? 'The master rejected the token (401). Check the token and the master URL.' : undefined}
+        fixedUrl={fixedUrl}
         onSave={saveConfig}
         onCancel={cfg && editing ? () => setEditing(false) : undefined}
       />
