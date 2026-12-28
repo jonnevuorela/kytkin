@@ -24,7 +24,9 @@ paired clients and certificates are left untouched.
 HOST can be set with --steam-library or KYTKIN_STEAM_LIBRARY. If omitted, the
 script reads WOLF_STEAM_LIBRARY from /etc/kytkin/wolf.env and finally looks for
 /home/*/.local/share/Steam/steamapps. HOST/steamapps is mounted as
-/home/retro/.steam/steam/steamapps inside the Steam container.
+/home/retro/.local/share/Steam/steamapps inside the Steam container. Wolf's
+Fedora Steam image treats a real ~/.steam/steam directory as a legacy install
+and exits during container init, so that path must stay free of bind mounts.
 EOF
 }
 
@@ -113,7 +115,7 @@ base = '''{
 
 mounts = "[]"
 if steamapps:
-    mounts = "[\n            " + q(steamapps + ":/home/retro/.steam/steam/steamapps:rw") + ",\n        ]"
+    mounts = "[\n            " + q(steamapps + ":/home/retro/.local/share/Steam/steamapps:rw") + ",\n        ]"
 
 app_block = f"""    # kytkin-steam-begin (managed by scripts/wolf-configure-steam.sh)
     [[profiles.apps]]
@@ -228,6 +230,61 @@ else:
     os.chmod(tmp, 0o644)
 os.replace(tmp, config_path)
 print(f"wrote {config_path} (Steam library mount: {steamapps or 'none'})")
+
+# Remove the empty ~/.steam/steam tree that older Kytkin configs created by
+# bind-mounting into /home/retro/.steam/steam/steamapps. It makes Wolf's Steam
+# image abort as a "legacy install". Only remove it when it contains no files
+# or symlinks at all.
+import glob
+for pattern in ("/etc/wolf/*/Steam", "/etc/wolf/profile-data/*/WolfSteam"):
+    for home in glob.glob(pattern):
+        legacy = os.path.join(home, ".steam")
+        if os.path.islink(legacy) or not os.path.isdir(legacy):
+            continue
+        only_dirs = True
+        for walk_root, dirs, files in os.walk(legacy):
+            if files:
+                only_dirs = False
+                break
+            for d in dirs:
+                if os.path.islink(os.path.join(walk_root, d)):
+                    only_dirs = False
+                    break
+            if not only_dirs:
+                break
+        if only_dirs:
+            shutil.rmtree(legacy)
+            print(f"removed empty legacy steam directory: {legacy}")
+        else:
+            print(f"warning: {legacy} is a non-symlink directory with content; not removing it", file=sys.stderr)
+
+# Pre-create the mount parent chain for known paired clients with the app user
+# ownership so Docker does not create root-owned parents inside the app home.
+if os.path.exists(config_path) and tomllib is not None:
+    try:
+        with open(config_path, "rb") as fh:
+            parsed_cfg = tomllib.load(fh)
+    except Exception:
+        parsed_cfg = {}
+    for client in parsed_cfg.get("paired_clients", []) or []:
+        if not isinstance(client, dict):
+            continue
+        folder = str(client.get("app_state_folder") or "").strip()
+        if not folder:
+            continue
+        settings = client.get("settings") if isinstance(client.get("settings"), dict) else {}
+        uid = int(settings.get("run_uid", 1000) or 1000)
+        gid = int(settings.get("run_gid", 1000) or 1000)
+        for app_title in ("Steam",):
+            base = os.path.join("/etc/wolf", folder, app_title)
+            for rel in ("", ".local", ".local/share", ".local/share/Steam", ".local/share/Steam/steamapps"):
+                path = os.path.join(base, rel) if rel else base
+                os.makedirs(path, exist_ok=True)
+                try:
+                    os.chown(path, uid, gid)
+                except OSError:
+                    pass
+                os.chmod(path, 0o755)
 PY
 
 if [ "$DRY_RUN" -eq 1 ]; then

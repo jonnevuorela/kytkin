@@ -113,7 +113,9 @@ Steam on Arch is usually at one of:
 `scripts/wolf-configure-steam.sh` reads `WOLF_STEAM_LIBRARY` from
 `/etc/kytkin/wolf.env` or takes `--steam-library PATH`, and mounts the resulting
 `steamapps` into Wolf's Steam container at
-`/home/retro/.steam/steam/steamapps`. The container runs as uid/gid `1000:1000`.
+`/home/retro/.local/share/Steam/steamapps`. The container runs as uid/gid
+`1000:1000`. Do not mount under `/home/retro/.steam/steam`: the current Fedora
+Steam image exits during init if it sees a real legacy `~/.steam/steam` folder.
 
 ## GPU / render node
 

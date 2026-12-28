@@ -68,7 +68,8 @@ adds a direct **Steam** app with:
 - `RUN_GAMESCOPE=1` — fullscreen Gamescope session instead of Sway window manager
 - `STEAM_STARTUP_FLAGS=-bigpicture` — Steam Big Picture with gamepad navigation
 - a host Steam library mount from `WOLF_STEAM_LIBRARY/steamapps` to
-  `/home/retro/.steam/steam/steamapps`
+  `/home/retro/.local/share/Steam/steamapps` (not `~/.steam/steam`, which makes
+  the Fedora Steam image treat the home as a broken legacy install and exit)
 
 `Wolf UI` and `Test ball` remain available as secondary apps. After editing the
 config, restart Wolf (or let `wolf-configure-steam.sh` restart a running Wolf).

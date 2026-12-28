@@ -275,6 +275,26 @@ PY
     else
       fail "Wolf default Moonlight profile has no direct Steam app (run sudo scripts/wolf-configure-steam.sh)"
     fi
+    if python3 - "$cfg" <<'PY' >/dev/null 2>&1
+import sys, tomllib
+with open(sys.argv[1], "rb") as f:
+    d = tomllib.load(f)
+p = next((x for x in d.get("profiles", []) if x.get("id") == "moonlight-profile-id"), None)
+steam = next((a for a in p.get("apps", []) if a.get("title") == "Steam"), None)
+assert steam
+mounts = steam.get("runner", {}).get("mounts", [])
+assert not any("/home/retro/.steam/steam/" in m for m in mounts)
+PY
+    then
+      ok "Steam library mount target is not the legacy ~/.steam/steam path"
+    else
+      fail "Steam app mounts under /home/retro/.steam/steam (Steam image exits during init; rerun wolf-configure-steam.sh)"
+    fi
+    if find /etc/wolf -path '*/Steam/.steam' -type d 2>/dev/null | grep -q .; then
+      fail "stale non-symlink Steam/.steam directory in /etc/wolf app state (rerun scripts/wolf-configure-steam.sh or clean empty legacy dirs)"
+    else
+      ok "no stale legacy Steam/.steam directory in app state"
+    fi
     paired=$(python3 - "$cfg" <<'PY' 2>/dev/null || echo "?"
 import sys, tomllib
 with open(sys.argv[1], "rb") as f:

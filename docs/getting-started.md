@@ -143,9 +143,11 @@ sudo scripts/wolf-configure-steam.sh
 
 This adds **Steam (Big Picture / Gamescope)** directly to the Moonlight app list
 and mounts `$WOLF_STEAM_LIBRARY/steamapps` into the Steam container at
-`/home/retro/.steam/steam/steamapps`. It preserves existing `paired_clients`,
-certificates, profiles and `uuid`. The script creates a timestamped backup
-`/etc/wolf/cfg/config.toml.bak-*` before editing.
+`/home/retro/.local/share/Steam/steamapps`. (The Fedora Steam image treats a
+real `~/.steam/steam` directory as a legacy install and aborts during container
+init, so do not mount under `~/.steam/steam`.) It preserves existing
+`paired_clients`, certificates, profiles and `uuid`. The script creates a
+timestamped backup `/etc/wolf/cfg/config.toml.bak-*` before editing.
 
 If `steamapps` is owned by another user, Wolf's Steam container expects uid/gid
 `1000:1000`; fix ownership/permissions on the library if needed.

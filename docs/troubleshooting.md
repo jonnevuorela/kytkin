@@ -82,7 +82,10 @@ preserves paired clients and creates a backup of `config.toml`.
 Set `WOLF_STEAM_LIBRARY=/home/<user>/.local/share/Steam` in
 `/etc/kytkin/wolf.env` and rerun `sudo scripts/wolf-configure-steam.sh`.
 The script mounts `$WOLF_STEAM_LIBRARY/steamapps` at
-`/home/retro/.steam/steam/steamapps`.
+`/home/retro/.local/share/Steam/steamapps` and removes an empty stale
+`~/.steam` tree created by older Kytkin configs. Do not mount under
+`/home/retro/.steam/steam/...`: the Fedora Steam image aborts when it sees a
+real legacy directory there, which appears as a silent Steam crash.
 
 The Steam container runs as uid/gid 1000; ensure the library is readable/writable
 by `1000:1000`. If the Steam app still shows an empty library, open Steam →
