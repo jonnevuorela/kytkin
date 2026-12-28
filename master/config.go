@@ -15,6 +15,7 @@ type config struct {
 	UpstreamURL    string
 	UpstreamToken  string
 	WebDir         string
+	DeckyDir       string
 	RouteHint      string
 	IdleTimeout    time.Duration
 	GraceDuration  time.Duration
@@ -35,6 +36,7 @@ func loadConfig(mock bool) (config, error) {
 		UpstreamURL:   strings.TrimRight(os.Getenv("KYTKIN_UPSTREAM_URL"), "/"),
 		UpstreamToken: os.Getenv("KYTKIN_UPSTREAM_TOKEN"),
 		WebDir:        os.Getenv("KYTKIN_WEB_DIR"),
+		DeckyDir:      os.Getenv("KYTKIN_DECKY_DIR"),
 		RouteHint:     os.Getenv("KYTKIN_ROUTE_HINT"),
 		Mock:          mock,
 	}

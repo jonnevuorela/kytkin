@@ -195,6 +195,11 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/v1/override/cancel", s.auth(http.HandlerFunc(s.handleCancel)))
 	mux.Handle("POST /internal/slave/checkin", s.auth(http.HandlerFunc(s.handleCheckin)))
 	mux.Handle("/v1/", http.HandlerFunc(s.handleProxy))
+	if s.cfg.DeckyDir != "" {
+		mux.HandleFunc("GET /decky/plugins", s.handleDeckyPlugins)
+		mux.HandleFunc("GET /decky/plugins/versions", s.handleDeckyVersions)
+		mux.HandleFunc("GET /decky/kytkin-decky.zip", s.handleDeckyZip)
+	}
 	if s.cfg.WebDir != "" {
 		mux.Handle("/", s.staticHandler())
 	}
@@ -540,6 +545,31 @@ func (s *Server) serveMockLLM(w http.ResponseWriter, r *http.Request) {
 		"model":   req.Model,
 		"choices": []map[string]any{{"index": 0, "message": map[string]string{"role": "assistant", "content": "mock response"}, "finish_reason": "stop"}},
 	})
+}
+
+func (s *Server) serveDeckyFile(w http.ResponseWriter, r *http.Request, name, contentType string) {
+	path := filepath.Join(s.cfg.DeckyDir, name)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+func (s *Server) handleDeckyPlugins(w http.ResponseWriter, r *http.Request) {
+	s.serveDeckyFile(w, r, "index.json", "application/json")
+}
+
+func (s *Server) handleDeckyVersions(w http.ResponseWriter, r *http.Request) {
+	s.serveDeckyFile(w, r, "versions.json", "application/json")
+}
+
+func (s *Server) handleDeckyZip(w http.ResponseWriter, r *http.Request) {
+	s.serveDeckyFile(w, r, "kytkin-decky.zip", "application/zip")
 }
 
 func (s *Server) staticHandler() http.Handler {

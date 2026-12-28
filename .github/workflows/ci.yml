@@ -56,6 +56,7 @@ jobs:
           bash -n scripts/probe.sh
           bash -n scripts/tpm-enroll.sh
           bash -n scripts/package-decky.sh
+          bash -n scripts/publish-decky-store.sh
           bash -n scripts/check-appimage.sh
 
   steamos:

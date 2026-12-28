@@ -239,6 +239,26 @@ game for Moonlight, note its AppID, then set `moonlight_appid` in
 `KYTKIN_MOONLIGHT_APPID` in the plugin environment). Without it the plugin still
 controls the machine and shows the connection address.
 
+### Updating the Decky plugin
+
+The master can host a minimal Decky custom store from `KYTKIN_DECKY_DIR`:
+
+- store URL: `http://<master>:<port>/decky/plugins`
+- versions endpoint: `http://<master>:<port>/decky/plugins/versions`
+- artifact: `http://<master>:<port>/decky/kytkin-decky.zip`
+
+Set that store URL once in Decky Loader settings (Store -> Custom). To publish
+a new plugin build:
+
+```sh
+scripts/publish-decky-store.sh 0.1.1 http://<master>:<port>/decky/kytkin-decky.zip
+scp dist/decky-store/{index.json,versions.json,kytkin-decky.zip} root@<master>:/usr/local/share/kytkin/decky/
+```
+
+Decky Loader then shows the update for the installed Kytkin plugin. The plugin
+version comes from the packaged `package.json`; bump it when publishing an
+update.
+
 ## Development
 
 ```sh
