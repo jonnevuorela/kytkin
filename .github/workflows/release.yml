@@ -1,0 +1,245 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      releases_created: ${{ steps.rp.outputs.releases_created }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: rp
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  master:
+    needs: release-please
+    if: needs.release-please.outputs.releases_created == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find release
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r '.["master"]' .release-please-manifest.json)
+          tag="master-v${version}"
+          present=false
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'wolf-master-linux-amd64'; then
+            present=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "present=$present" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        if: steps.rel.outputs.present != 'true'
+        with:
+          go-version: '1.27.x'
+      - name: Build and upload
+        if: steps.rel.outputs.present != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.rel.outputs.version }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          mkdir -p out
+          for arch in amd64 arm64; do
+            (cd master && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath \
+              -ldflags "-s -w -X main.version=${VERSION}" \
+              -o "../out/wolf-master-linux-${arch}" .)
+          done
+          (cd out && sha256sum wolf-master-linux-* > checksums-master.txt)
+          gh release upload "$TAG" out/* --clobber
+
+  slave:
+    needs: release-please
+    if: needs.release-please.outputs.releases_created == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find release
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r '.["slave"]' .release-please-manifest.json)
+          tag="slave-v${version}"
+          present=false
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'wolf-slave-linux-amd64'; then
+            present=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "present=$present" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        if: steps.rel.outputs.present != 'true'
+        with:
+          go-version: '1.27.x'
+      - name: Build and upload
+        if: steps.rel.outputs.present != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.rel.outputs.version }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          mkdir -p out
+          (cd slave && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+            -ldflags "-s -w -X main.version=${VERSION}" \
+            -o ../out/wolf-slave-linux-amd64 .)
+          (cd out && sha256sum wolf-slave-linux-amd64 > checksums-slave.txt)
+          gh release upload "$TAG" out/* --clobber
+
+  client:
+    needs: release-please
+    if: needs.release-please.outputs.releases_created == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find release
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r '.["client"]' .release-please-manifest.json)
+          tag="client-v${version}"
+          present=false
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "WolfControl-${version}-x86_64.AppImage"; then
+            present=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "present=$present" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.rel.outputs.present != 'true'
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        if: steps.rel.outputs.present != 'true'
+        with:
+          version: 12
+      - name: Install dependencies
+        if: steps.rel.outputs.present != 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Build PWA and AppImage
+        if: steps.rel.outputs.present != 'true'
+        env:
+          VERSION: ${{ steps.rel.outputs.version }}
+        run: |
+          pnpm --filter @wolf-control/web build
+          mkdir -p out
+          tar -czf "out/wolf-web-v${VERSION}.tar.gz" -C client/web/dist .
+          node -e '
+            const fs = require("fs");
+            const p = "client/desktop/package.json";
+            const d = JSON.parse(fs.readFileSync(p, "utf8"));
+            d.version = process.env.VERSION;
+            fs.writeFileSync(p, JSON.stringify(d, null, 2) + "\n");
+          '
+          pnpm --filter @wolf-control/desktop build
+          cp "client/desktop/release/WolfControl-${VERSION}-x86_64.AppImage" out/
+          (cd out && sha256sum "wolf-web-v${VERSION}.tar.gz" "WolfControl-${VERSION}-x86_64.AppImage" > checksums-client.txt)
+      - name: Upload artifacts
+        if: steps.rel.outputs.present != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: gh release upload "$TAG" out/* --clobber
+
+  decky:
+    needs: release-please
+    if: needs.release-please.outputs.releases_created == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find release
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r '.["decky"]' .release-please-manifest.json)
+          tag="decky-v${version}"
+          present=false
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "wolf-decky-v${version}.zip"; then
+            present=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "present=$present" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.rel.outputs.present != 'true'
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        if: steps.rel.outputs.present != 'true'
+        with:
+          version: 12
+      - name: Install dependencies
+        if: steps.rel.outputs.present != 'true'
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: pnpm install --frozen-lockfile
+      - name: Build and package
+        if: steps.rel.outputs.present != 'true'
+        env:
+          VERSION: ${{ steps.rel.outputs.version }}
+        run: |
+          pnpm --filter @wolf-control/decky build
+          python3 -m py_compile decky/main.py
+          mkdir -p out/stage
+          cp decky/plugin.json decky/main.py out/stage/
+          cp -r decky/dist out/stage/dist
+          (cd out/stage && zip -qr "../wolf-decky-v${VERSION}.zip" .)
+          (cd out && sha256sum "wolf-decky-v${VERSION}.zip" > checksums-decky.txt)
+      - name: Upload artifacts
+        if: steps.rel.outputs.present != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.rel.outputs.version }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: gh release upload "$TAG" out/wolf-decky-*.zip out/checksums-decky.txt --clobber
+
+  deploy:
+    needs: release-please
+    if: needs.release-please.outputs.releases_created == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find release
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r '.["deploy"]' .release-please-manifest.json)
+          tag="deploy-v${version}"
+          present=false
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "wolf-deploy-v${version}.tar.gz"; then
+            present=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "present=$present" >> "$GITHUB_OUTPUT"
+      - name: Package and upload
+        if: steps.rel.outputs.present != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.rel.outputs.version }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          mkdir -p out/stage
+          cp -r deploy scripts .env.example README.md LICENSE out/stage/
+          (cd out/stage && tar -czf "../wolf-deploy-v${VERSION}.tar.gz" .)
+          (cd out && sha256sum "wolf-deploy-v${VERSION}.tar.gz" > checksums-deploy.txt)
+          gh release upload "$TAG" out/wolf-deploy-*.tar.gz out/checksums-deploy.txt --clobber

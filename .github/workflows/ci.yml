@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [protocol, state, wol, master, slave]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+      - name: Vet and test
+        working-directory: ${{ matrix.module }}
+        run: |
+          go vet ./...
+          go test -race ./...
+
+  client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - name: Install dependencies
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm -r typecheck
+      - name: Build web and desktop UI
+        run: |
+          pnpm --filter @wolf-control/web build
+          pnpm --filter @wolf-control/desktop build:ui
+      - name: Build Decky plugin
+        run: pnpm --filter @wolf-control/decky build
+      - name: Check Decky backend syntax
+        run: python3 -m py_compile decky/main.py
+      - name: Check shell scripts
+        run: |
+          bash -n scripts/probe.sh
+          bash -n scripts/tpm-enroll.sh

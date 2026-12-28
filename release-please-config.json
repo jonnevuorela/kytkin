@@ -1,0 +1,41 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "simple",
+  "include-component-in-tag": true,
+  "separate-pull-requests": false,
+  "bump-minor-pre-major": true,
+  "packages": {
+    "protocol": {
+      "component": "protocol",
+      "release-type": "simple"
+    },
+    "state": {
+      "component": "state",
+      "release-type": "simple"
+    },
+    "wol": {
+      "component": "wol",
+      "release-type": "simple"
+    },
+    "master": {
+      "component": "master",
+      "release-type": "simple"
+    },
+    "slave": {
+      "component": "slave",
+      "release-type": "simple"
+    },
+    "client": {
+      "component": "client",
+      "release-type": "simple"
+    },
+    "decky": {
+      "component": "decky",
+      "release-type": "simple"
+    },
+    "deploy": {
+      "component": "deploy",
+      "release-type": "simple"
+    }
+  }
+}
