@@ -157,6 +157,8 @@ func (s *Server) Run(ctx context.Context, addr string) error {
 			defer close(mockDone)
 			s.mock.run(ctx, s)
 		}()
+	} else {
+		close(mockDone)
 	}
 
 	for {

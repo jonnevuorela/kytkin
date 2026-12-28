@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -89,6 +90,27 @@ func TestRoutesWithStaticClient(t *testing.T) {
 	}
 	if rec := doJSON(t, h, http.MethodGet, "/v1/models", "", ""); rec.Code == http.StatusMethodNotAllowed {
 		t.Fatalf("v1/models routed to static handler: %d", rec.Code)
+	}
+}
+
+func TestRunStopsWithoutMockSlave(t *testing.T) {
+	s, _ := testServer(t, false)
+	s.cfg.Mock = false
+	s.mock = nil
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- s.Run(ctx, "127.0.0.1:0")
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run returned %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Run did not stop after context cancellation")
 	}
 }
 
