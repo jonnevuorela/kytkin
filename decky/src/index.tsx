@@ -334,7 +334,8 @@ const STYLES = `
   font-size: 11.5px;
   font-weight: 400;
   line-height: 1.3;
-  color: var(--k-muted);
+  color: inherit;
+  opacity: 0.66;
   white-space: normal;
   overflow-wrap: anywhere;
 }
