@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/jonnevuorela/kytkin/compare/decky-v1.0.0...decky-v1.1.0) (2026-12-28)
+
+
+### Features
+
+* **decky:** rename plugin to Kytkin ([e8d496a](https://github.com/jonnevuorela/kytkin/commit/e8d496af3049f45ef64a145fc863f69fa2df03b8))
+
 ## 1.0.0 (2026-12-28)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.3](https://github.com/jonnevuorela/kytkin/compare/master-v1.0.2...master-v1.0.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* **master:** strip browser headers before the Strata proxy ([613df0a](https://github.com/jonnevuorela/kytkin/commit/613df0a7a9ab3e3189d12aee315eaf2343afa41b))
+
 ## [1.0.2](https://github.com/jonnevuorela/kytkin/compare/master-v1.0.1...master-v1.0.2) (2026-12-28)
 
 
