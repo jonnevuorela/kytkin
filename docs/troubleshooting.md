@@ -73,19 +73,28 @@ sudo docker compose --env-file /etc/kytkin/wolf.env \
   -f /etc/kytkin/wolf/compose.yaml restart wolf
 ```
 
-The script adds **Steam** with `RUN_GAMESCOPE=1` and
-`STEAM_STARTUP_FLAGS=-bigpicture`, so gamepad Big Picture starts directly. It
-preserves paired clients and creates a backup of `config.toml`.
+The script adds **Steam** with `RUN_SWAY=true`, `STEAM_STARTUP_FLAGS=-bigpicture`
+and a bar-less Sway config (`/etc/wolf/sway-steam.conf` mounted at
+`/cfg/sway/config`), so Big Picture fills the stream without the Waybar bar. It
+preserves paired clients and creates a backup of `config.toml`. The first
+Steam launch may spend several minutes bootstrapping the Steam client; watch
+`sudo docker logs -f <WolfSteam-...>`.
 
 ### Steam cannot see the host game library
 
 Set `WOLF_STEAM_LIBRARY=/home/<user>/.local/share/Steam` in
 `/etc/kytkin/wolf.env` and rerun `sudo scripts/wolf-configure-steam.sh`.
 The script mounts `$WOLF_STEAM_LIBRARY/steamapps` at
-`/home/retro/.local/share/Steam/steamapps` and removes an empty stale
-`~/.steam` tree created by older Kytkin configs. Do not mount under
+`/home/retro/.local/share/Steam/steamapps`, mounts the library root at the same
+absolute host path so the paths in `libraryfolders.vdf` resolve, and mounts the
+host `config/`, `userdata/` and `local.vdf` so the container uses the same
+Steam account/settings as the Omarchy desktop. Extra libraries listed in
+`libraryfolders.vdf` are mounted as well. It removes an empty stale `~/.steam`
+tree created by older Kytkin configs. Do not mount under
 `/home/retro/.steam/steam/...`: the Fedora Steam image aborts when it sees a
-real legacy directory there, which appears as a silent Steam crash.
+real legacy directory there, which appears as a silent Steam crash. Ensure the
+desktop Steam is not running at the same time during STREAM (the desktop is
+stopped anyway).
 
 The Steam container runs as uid/gid 1000; ensure the library is readable/writable
 by `1000:1000`. If the Steam app still shows an empty library, open Steam →

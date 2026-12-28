@@ -14,6 +14,7 @@ Installs:
   /etc/kytkin/wolf/compose.yaml
   /etc/kytkin/wolf.env                 (from deploy/wolf/wolf.env.example, only if missing)
   /etc/udev/rules.d/85-wolf.rules      (virtual controller isolation)
+  /etc/wolf/sway-steam.conf            (bar-less Sway config for direct Steam)
   /etc/modules-load.d/kytkin.conf      (uinput, uhid)
 and reloads udev. --greetd also installs /usr/local/sbin/kytkin-stop-desktop
 for Omarchy/greetd desktops.
@@ -43,6 +44,8 @@ done
 echo "==> installing Wolf compose and env template"
 install -d -m 0750 /etc/kytkin /etc/kytkin/wolf
 install -m 0644 "$ROOT/deploy/wolf/compose.yaml" /etc/kytkin/wolf/compose.yaml
+install -d -m 0755 /etc/wolf
+install -m 0644 "$ROOT/deploy/wolf/sway-steam.conf" /etc/wolf/sway-steam.conf
 if [ ! -f /etc/kytkin/wolf.env ]; then
   install -m 0640 "$ROOT/deploy/wolf/wolf.env.example" /etc/kytkin/wolf.env
   echo "created /etc/kytkin/wolf.env from template; edit WOLF_STEAM_LIBRARY and GPU settings"

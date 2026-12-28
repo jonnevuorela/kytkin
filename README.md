@@ -228,7 +228,7 @@ transition commands. A typical transition:
 | `scripts/install-master.sh` | Install master binary, systemd unit, web and Decky store |
 | `scripts/install-slave.sh` | Install slave binary atomically, systemd, udev, modules |
 | `scripts/install-wolf.sh` | Install Wolf compose, env template, udev rules |
-| `scripts/wolf-configure-steam.sh` | Add direct Gamescope Steam app to Moonlight profile |
+| `scripts/wolf-configure-steam.sh` | Add direct Sway Steam app (no bar) with shared Steam library/config |
 | `scripts/wolf-pair.sh` | Start Wolf in desktop mode and print pairing URL |
 | `scripts/enable-wol.sh` | Enable WoL and install persistent `kytkin-wol@.service` |
 | `scripts/tpm-enroll.sh` | Enroll TPM2 token (PCR 7) for LUKS |

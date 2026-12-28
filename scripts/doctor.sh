@@ -282,18 +282,29 @@ with open(sys.argv[1], "rb") as f:
 p = next((x for x in d.get("profiles", []) if x.get("id") == "moonlight-profile-id"), None)
 steam = next((a for a in p.get("apps", []) if a.get("title") == "Steam"), None)
 assert steam
-mounts = steam.get("runner", {}).get("mounts", [])
+runner = steam.get("runner", {})
+mounts = runner.get("mounts", [])
+env = runner.get("env", [])
 assert not any("/home/retro/.steam/steam/" in m for m in mounts)
+assert any(str(e).startswith("RUN_SWAY=") and "true" in str(e).lower() for e in env)
+assert not any(str(e).startswith("RUN_GAMESCOPE=") for e in env)
+assert any(":/cfg/sway/config:ro" in m for m in mounts)
+assert any(":/home/retro/.local/share/Steam/steamapps:rw" in m for m in mounts)
 PY
     then
-      ok "Steam library mount target is not the legacy ~/.steam/steam path"
+      ok "Steam app uses Sway, custom Sway config and the container Steam library path"
     else
-      fail "Steam app mounts under /home/retro/.steam/steam (Steam image exits during init; rerun wolf-configure-steam.sh)"
+      fail "Steam app config is outdated (run sudo scripts/wolf-configure-steam.sh)"
     fi
-    if find /etc/wolf -path '*/Steam/.steam' -type d 2>/dev/null | grep -q .; then
-      fail "stale non-symlink Steam/.steam directory in /etc/wolf app state (rerun scripts/wolf-configure-steam.sh or clean empty legacy dirs)"
+    if [ -r /etc/wolf/sway-steam.conf ] && ! grep -qE '^[[:space:]]*bar([[:space:]]|$)|waybar' /etc/wolf/sway-steam.conf; then
+      ok "/etc/wolf/sway-steam.conf disables the Sway bar"
     else
-      ok "no stale legacy Steam/.steam directory in app state"
+      fail "/etc/wolf/sway-steam.conf missing or still starts a Sway bar (run sudo scripts/install-wolf.sh or wolf-configure-steam.sh)"
+    fi
+    if find /etc/wolf -path '*/Steam/.steam/steam' -type d 2>/dev/null | grep -q .; then
+      fail "stale non-symlink Steam/.steam/steam directory in /etc/wolf app state (rerun scripts/wolf-configure-steam.sh or clean empty legacy dirs)"
+    else
+      ok "no stale legacy Steam/.steam/steam directory in app state"
     fi
     paired=$(python3 - "$cfg" <<'PY' 2>/dev/null || echo "?"
 import sys, tomllib

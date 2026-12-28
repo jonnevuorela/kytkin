@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Add or update a direct Steam Big Picture (Gamescope) app in Wolf's default
-# Moonlight profile. Existing config, paired_clients, certificates and other
-# profiles are preserved; a timestamped backup is written first.
+# Add or update a direct Steam Big Picture app in Wolf's default Moonlight
+# profile. Uses Sway with a bar-less Sway config and shares the host Steam
+# library, config and userdata. Existing config, paired_clients, certificates
+# and other profiles are preserved; a timestamped backup is written first.
 set -euo pipefail
 
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CONFIG=${KYTKIN_WOLF_CONFIG:-/etc/wolf/cfg/config.toml}
 WOLF_ENV=${KYTKIN_WOLF_ENV:-/etc/kytkin/wolf.env}
 COMPOSE=${KYTKIN_WOLF_COMPOSE:-/etc/kytkin/wolf/compose.yaml}
+SWAY_CONF=${KYTKIN_SWAY_CONF:-/etc/wolf/sway-steam.conf}
 STEAM_LIBRARY=${KYTKIN_STEAM_LIBRARY:-}
 RESTART=1
 DRY_RUN=0
@@ -17,16 +20,16 @@ Usage: sudo scripts/wolf-configure-steam.sh [--steam-library PATH]
                                             [--config PATH] [--dry-run]
                                             [--no-restart]
 
-Adds a direct "Steam" app using Gamescope and Steam Big Picture to the
-moonlight-profile-id profile in /etc/wolf/cfg/config.toml. Other profiles,
-paired clients and certificates are left untouched.
+Adds a direct "Steam" app (Sway + Steam Big Picture, without the Waybar bar)
+to the moonlight-profile-id profile in /etc/wolf/cfg/config.toml. Other
+profiles, paired clients and certificates are left untouched.
 
 HOST can be set with --steam-library or KYTKIN_STEAM_LIBRARY. If omitted, the
 script reads WOLF_STEAM_LIBRARY from /etc/kytkin/wolf.env and finally looks for
-/home/*/.local/share/Steam/steamapps. HOST/steamapps is mounted as
-/home/retro/.local/share/Steam/steamapps inside the Steam container. Wolf's
-Fedora Steam image treats a real ~/.steam/steam directory as a legacy install
-and exits during container init, so that path must stay free of bind mounts.
+/home/*/.local/share/Steam. The host's Steam steamapps, config, userdata and
+any extra library paths from libraryfolders.vdf are mounted into the Steam
+container so it uses the same account and installed games as the desktop.
+The script also installs deploy/wolf/sway-steam.conf to /etc/wolf/sway-steam.conf.
 EOF
 }
 
@@ -63,35 +66,45 @@ if [ -z "$STEAM_LIBRARY" ]; then
   done
 fi
 
+STEAM_ROOT=""
 STEAMAPPS=""
 if [ -n "$STEAM_LIBRARY" ]; then
   if [ -d "$STEAM_LIBRARY/steamapps" ]; then
+    STEAM_ROOT=$STEAM_LIBRARY
     STEAMAPPS="$STEAM_LIBRARY/steamapps"
-  else
+  elif [ "$(basename "$STEAM_LIBRARY")" = "steamapps" ] && [ -d "$STEAM_LIBRARY" ]; then
     STEAMAPPS=$STEAM_LIBRARY
+    STEAM_ROOT=$(dirname "$STEAM_LIBRARY")
   fi
-  if [ ! -d "$STEAMAPPS" ]; then
-    echo "warning: Steam library directory does not exist: $STEAMAPPS" >&2
-    echo "         continuing without the host Steam library mount" >&2
+  if [ -z "$STEAMAPPS" ] || [ ! -d "$STEAMAPPS" ]; then
+    echo "warning: Steam library directory does not exist: $STEAM_LIBRARY/steamapps" >&2
+    echo "         continuing without the host Steam library/config mounts" >&2
+    STEAM_ROOT=""
     STEAMAPPS=""
   fi
 fi
 
-if [ "$DRY_RUN" -eq 1 ]; then
-  echo "==> preview $CONFIG (Steam library: ${STEAMAPPS:-host default})" >&2
-else
-  echo "==> configuring $CONFIG (Steam library: ${STEAMAPPS:-host default})"
+if [ "$DRY_RUN" -eq 0 ] && [ -f "$ROOT/deploy/wolf/sway-steam.conf" ]; then
+  install -d -m 0755 "$(dirname "$SWAY_CONF")"
+  install -m 0644 "$ROOT/deploy/wolf/sway-steam.conf" "$SWAY_CONF"
 fi
 
-python3 - "$CONFIG" "$STEAMAPPS" "$DRY_RUN" <<'PY'
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "==> preview $CONFIG (Steam root: ${STEAM_ROOT:-none}, Sway config: $SWAY_CONF)" >&2
+else
+  echo "==> configuring $CONFIG (Steam root: ${STEAM_ROOT:-none}, Sway config: $SWAY_CONF)"
+fi
+
+python3 - "$CONFIG" "$STEAM_ROOT" "$SWAY_CONF" "$DRY_RUN" <<'PY'
 import datetime
 import json
 import os
+import re
 import shutil
 import sys
 import uuid
 
-config_path, steamapps, dry_run = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
+config_path, steam_root, sway_conf, dry_run = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
 try:
     import tomllib
 except ImportError:
@@ -113,9 +126,48 @@ base = '''{
   }
 }'''
 
-mounts = "[]"
-if steamapps:
-    mounts = "[\n            " + q(steamapps + ":/home/retro/.local/share/Steam/steamapps:rw") + ",\n        ]"
+mount_entries: list[str] = []
+
+def add_mount(source: str, target: str, mode: str = "rw") -> None:
+    entry = f"{source}:{target}:{mode}"
+    if entry not in mount_entries:
+        mount_entries.append(entry)
+
+steamapps = os.path.join(steam_root, "steamapps") if steam_root else ""
+if steam_root and os.path.isdir(steamapps):
+    add_mount(steamapps, "/home/retro/.local/share/Steam/steamapps")
+
+    # Share the same Steam account/config and userdata as the desktop.
+    for sub in ("config", "userdata"):
+        path = os.path.join(steam_root, sub)
+        if os.path.isdir(path):
+            add_mount(path, f"/home/retro/.local/share/Steam/{sub}")
+    local_vdf = os.path.join(steam_root, "local.vdf")
+    if os.path.isfile(local_vdf):
+        add_mount(local_vdf, "/home/retro/.local/share/Steam/local.vdf")
+
+    # Keep every library path from libraryfolders.vdf valid inside the container
+    # by mounting the library root at the same absolute path.
+    libraries = [steam_root]
+    folders = os.path.join(steamapps, "libraryfolders.vdf")
+    if os.path.isfile(folders):
+        try:
+            with open(folders, encoding="utf-8") as fh:
+                for match in re.finditer(r'"path"\s+"([^"]+)"', fh.read()):
+                    libraries.append(match.group(1))
+        except OSError:
+            pass
+    for library in libraries:
+        if library and os.path.isdir(library) and library not in mount_entries:
+            add_mount(library, library)
+
+if sway_conf:
+    add_mount(sway_conf, "/cfg/sway/config", "ro")
+
+if mount_entries:
+    mounts = "[\n" + "\n".join("            " + q(entry) + "," for entry in mount_entries) + "\n        ]"
+else:
+    mounts = "[]"
 
 app_block = f"""    # kytkin-steam-begin (managed by scripts/wolf-configure-steam.sh)
     [[profiles.apps]]
@@ -128,8 +180,9 @@ app_block = f"""    # kytkin-steam-begin (managed by scripts/wolf-configure-stea
         devices = []
         env = [
             'PROTON_LOG=1',
-            'RUN_GAMESCOPE=1',
+            'RUN_SWAY=true',
             'STEAM_STARTUP_FLAGS=-bigpicture',
+            'SWAY_STOP_ON_APP_EXIT=yes',
             'GOW_REQUIRED_DEVICES=/dev/input/* /dev/dri/* /dev/nvidia*'
         ]
         image = 'ghcr.io/games-on-whales/steam:fedora'
@@ -229,7 +282,7 @@ if existing:
 else:
     os.chmod(tmp, 0o644)
 os.replace(tmp, config_path)
-print(f"wrote {config_path} (Steam library mount: {steamapps or 'none'})")
+print(f"wrote {config_path} (Steam root: {steam_root or 'none'}, mounts: {len(mount_entries)})")
 
 # Remove the empty ~/.steam/steam tree that older Kytkin configs created by
 # bind-mounting into /home/retro/.steam/steam/steamapps. It makes Wolf's Steam
@@ -277,7 +330,15 @@ if os.path.exists(config_path) and tomllib is not None:
         gid = int(settings.get("run_gid", 1000) or 1000)
         for app_title in ("Steam",):
             base = os.path.join("/etc/wolf", folder, app_title)
-            for rel in ("", ".local", ".local/share", ".local/share/Steam", ".local/share/Steam/steamapps"):
+            for rel in (
+                "",
+                ".local",
+                ".local/share",
+                ".local/share/Steam",
+                ".local/share/Steam/steamapps",
+                ".local/share/Steam/config",
+                ".local/share/Steam/userdata",
+            ):
                 path = os.path.join(base, rel) if rel else base
                 os.makedirs(path, exist_ok=True)
                 try:

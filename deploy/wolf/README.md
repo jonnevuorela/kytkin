@@ -33,9 +33,11 @@ sudo scripts/wolf-pair.sh
 ```
 
 `wolf-configure-steam.sh` writes `/etc/wolf/cfg/config.toml` (backup first) and
-adds a Gamescope Steam app directly to the default `moonlight-profile-id`
-profile, preserving paired clients/certificates. `wolf-pair.sh` starts Wolf
-without stopping the desktop and prints the pairing URL from Wolf's logs.
+adds a Sway Steam Big Picture app directly to the default
+`moonlight-profile-id` profile, preserving paired clients/certificates. It
+mounts `/etc/wolf/sway-steam.conf` as `/cfg/sway/config` so the Sway/Waybar bar
+is absent. `wolf-pair.sh` starts Wolf without stopping the desktop and prints
+the pairing URL from Wolf's logs.
 
 ## Pairing Moonlight
 
@@ -62,20 +64,25 @@ Wolf runs a headless virtual display streamed to Moonlight.
 
 The default Wolf config puts only Wolf UI and Test ball in the default profile;
 the stock Steam entry lives under the separate `user` profile and is reached
-through Wolf UI, which feels like a desktop session. `scripts/wolf-configure-steam.sh`
-adds a direct **Steam** app with:
+through Wolf UI, which feels like a desktop session and has no host library
+mounted. `scripts/wolf-configure-steam.sh` adds a direct **Steam** app with:
 
-- `RUN_GAMESCOPE=1` — fullscreen Gamescope session instead of Sway window manager
-- `STEAM_STARTUP_FLAGS=-bigpicture` — Steam Big Picture with gamepad navigation
-- a host Steam library mount from `WOLF_STEAM_LIBRARY/steamapps` to
-  `/home/retro/.local/share/Steam/steamapps` (not `~/.steam/steam`, which makes
-  the Fedora Steam image treat the home as a broken legacy install and exit)
+- `RUN_SWAY=true` and `STEAM_STARTUP_FLAGS=-bigpicture` — big picture UI in a
+  Sway session
+- `/etc/wolf/sway-steam.conf` mounted as `/cfg/sway/config` — copies of the
+  image config with the Waybar/Sway bar removed, so no bar covers the stream
+- host Steam `steamapps` mounted at `/home/retro/.local/share/Steam/steamapps`
+- host Steam library root mounted at the same absolute path, so paths inside
+  `libraryfolders.vdf` resolve; extra libraries from that file are mounted too
+- host Steam `config/`, `userdata/` and `local.vdf` so the container uses the
+  same account and settings as desktop Steam
 
 `Wolf UI` and `Test ball` remain available as secondary apps. After editing the
 config, restart Wolf (or let `wolf-configure-steam.sh` restart a running Wolf).
-The first launch of an app can show a black screen while Wolf pulls its Docker
-image; watch `sudo docker logs -f wolf`. A streamed gamepad should not control
-the host desktop; this is handled by `85-wolf.rules`.
+The first Steam launch can show a black/update screen for several minutes while
+Steam bootstraps its client; watch `sudo docker logs -f <WolfSteam-...>`.
+A streamed gamepad should not control the host desktop; this is handled by
+`85-wolf.rules`.
 
 ## Ports and network
 
@@ -99,6 +106,6 @@ sudo ss -ltn | grep -E ':(47984|47989|48010)\b'
 The default render node is `/dev/dri/renderD128`. On AMD (e.g. RDNA4/RX 9000)
 the image's VA-API pipeline works with the host render node. Multi-GPU hosts
 must set `WOLF_RENDER_NODE` explicitly and verify Vulkan/VA-API inside the
-container. NVIDIA hosts need the NVIDIA Container Toolkit; Gamescope may have
-driver-specific issues, in which case remove `RUN_GAMESCOPE=1` from the Steam
-app and test Sway (`RUN_SWAY=true`) as a fallback.
+container. NVIDIA hosts need the NVIDIA Container Toolkit. The direct Steam app
+uses Sway (not Gamescope) because Sway already worked reliably in Wolf UI with
+the bar removed.

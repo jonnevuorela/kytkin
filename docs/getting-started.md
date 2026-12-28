@@ -141,13 +141,15 @@ profile:
 sudo scripts/wolf-configure-steam.sh
 ```
 
-This adds **Steam (Big Picture / Gamescope)** directly to the Moonlight app list
-and mounts `$WOLF_STEAM_LIBRARY/steamapps` into the Steam container at
-`/home/retro/.local/share/Steam/steamapps`. (The Fedora Steam image treats a
-real `~/.steam/steam` directory as a legacy install and aborts during container
-init, so do not mount under `~/.steam/steam`.) It preserves existing
-`paired_clients`, certificates, profiles and `uuid`. The script creates a
-timestamped backup `/etc/wolf/cfg/config.toml.bak-*` before editing.
+This adds **Steam (Big Picture, Sway without a bar)** directly to the Moonlight
+app list. It mounts the host Steam library (`steamapps`), `config/` and
+`userdata/`, the extra library paths from `libraryfolders.vdf`, and the bar-less
+`/etc/wolf/sway-steam.conf` as `/cfg/sway/config`. The result should use the
+same Steam account and installed games as your desktop Steam. (The Fedora Steam
+image treats a real `~/.steam/steam` directory as a legacy install and aborts
+during container init, so do not mount under `~/.steam/steam`.) It preserves
+existing `paired_clients`, certificates, profiles and `uuid`. The script creates
+a timestamped backup `/etc/wolf/cfg/config.toml.bak-*` before editing.
 
 If `steamapps` is owned by another user, Wolf's Steam container expects uid/gid
 `1000:1000`; fix ownership/permissions on the library if needed.
@@ -206,9 +208,10 @@ ports, and watches Wolf's logs for a pairing URL. Then:
    and returns TLS client-certificate errors.
 4. Moonlight should now list apps: **Steam**, **Wolf UI** and **Test ball**.
    Try **Test ball** first if you want to verify video and audio; then try
-   **Steam** for the Big Picture gamepad UI.
-5. The first launch of an app may show a black screen while Wolf pulls its
-   Docker image. Watch progress with `sudo docker logs -f wolf`.
+   **Steam** for the Sway Big Picture gamepad UI (no Sway/Waybar bar).
+5. The first launch of Steam may show a black/update screen for several minutes
+   while Wolf pulls the image and Steam bootstraps its client (~500 MB update).
+   Watch progress with `sudo docker logs -f wolf` or `sudo docker logs -f <WolfSteam-...>`.
 
 Pairing is stored in `/etc/wolf/cfg/config.toml` and survives reboots.
 
