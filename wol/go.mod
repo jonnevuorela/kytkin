@@ -1,3 +1,3 @@
-module wolf-control/wol
+module kytkin/wol
 
 go 1.27
