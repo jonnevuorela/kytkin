@@ -38,5 +38,6 @@
       "release-type": "simple"
     }
   },
-  "pull-request-header": "Release PR"
+  "pull-request-header": "Release PR",
+  "initial-version": "0.1.0"
 }
