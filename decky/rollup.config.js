@@ -10,25 +10,12 @@ import externalGlobals from 'rollup-plugin-external-globals';
 import importAssets from 'rollup-plugin-import-assets';
 
 const manifest = JSON.parse(readFileSync(new URL('./plugin.json', import.meta.url), 'utf8'));
-const themeCss = readFileSync(new URL('../client/core/src/theme.css', import.meta.url), 'utf8');
-const coreUi = fileURLToPath(new URL('../client/core/src/ui.ts', import.meta.url));
+const coreClient = fileURLToPath(new URL('../client/core/src/client.ts', import.meta.url));
 
 const coreAlias = {
-  name: 'wolf-core-alias',
+  name: 'kytkin-core-alias',
   resolveId(source) {
-    if (source === '@kytkin/core/ui') return coreUi;
-    return null;
-  },
-};
-
-const themePlugin = {
-  name: 'wolf-theme-css',
-  resolveId(id) {
-    if (id === 'virtual:wolf-theme.css') return '\0virtual:wolf-theme.css';
-    return null;
-  },
-  load(id) {
-    if (id === '\0virtual:wolf-theme.css') return `export default ${JSON.stringify(themeCss)};`;
+    if (source === '@kytkin/core/client') return coreClient;
     return null;
   },
 };
@@ -38,7 +25,6 @@ export default {
   plugins: [
     del({ targets: './dist/*', force: true }),
     coreAlias,
-    themePlugin,
     typescript({
       include: ['src/**/*.ts', 'src/**/*.tsx', '../client/core/src/**/*.ts', '../client/core/src/**/*.tsx'],
       filterRoot: process.cwd(),
