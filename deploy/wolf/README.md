@@ -70,7 +70,13 @@ mounted. `scripts/wolf-configure-steam.sh` adds a direct **Steam** app with:
 - `RUN_SWAY=true` and `STEAM_STARTUP_FLAGS=-bigpicture` — big picture UI in a
   Sway session
 - `/etc/wolf/sway-steam.conf` mounted as `/cfg/sway/config` — copies of the
-  image config with the Waybar/Sway bar removed, so no bar covers the stream
+  image config with the Waybar/Sway bar removed and `workspace_layout stacking`
+  so a game covers Steam instead of tiling beside it. `Alt+Tab` /
+  `Alt+Shift+Tab` (or `F13`/`F14` mapped in Steam Input) and the controller
+  chord `L1+R1+D-pad Left/Right` cycle stacked windows.
+- `/etc/wolf/kytkin-sway-watch.py` mounted at
+  `/usr/local/bin/kytkin-sway-watch` — refocuses Steam automatically when a game
+  window exits and handles the controller cycle chord
 - host Steam `steamapps` mounted at `/home/retro/.local/share/Steam/steamapps`
 - host Steam library root mounted at the same absolute path, so paths inside
   `libraryfolders.vdf` resolve; extra libraries from that file are mounted too
@@ -79,6 +85,9 @@ mounted. `scripts/wolf-configure-steam.sh` adds a direct **Steam** app with:
 
 `Wolf UI` and `Test ball` remain available as secondary apps. After editing the
 config, restart Wolf (or let `wolf-configure-steam.sh` restart a running Wolf).
+The Xbox/Guide button is reserved by SteamOS in Game Mode; map a back button or
+chord to Guide/Home in Moonlight's Steam Input controller layout to send it to
+the host.
 The first Steam launch can show a black/update screen for several minutes while
 Steam bootstraps its client; watch `sudo docker logs -f <WolfSteam-...>`.
 A streamed gamepad should not control the host desktop; this is handled by

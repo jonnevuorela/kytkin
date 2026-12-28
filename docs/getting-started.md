@@ -264,6 +264,15 @@ From the PWA or Decky:
   Also available while a transition to stream is in progress.
 - **Esc / Select hold**: hold Esc (keyboard) or Select (gamepad) on the gaming
   PC for 3 seconds to leave STREAM locally.
+- **Stacked Steam + game**: the direct Steam app uses Sway's stacking layout, so
+  a launched game covers Steam full-workspace instead of tiling beside it. Cycle
+  windows with **Alt+Tab / Alt+Shift+Tab** (or F13/F14 if mapped in Steam
+  Input); the controller chord **L1+R1+D-pad Left/Right** also cycles stacked
+  windows. When a game exits, Kytkin's Sway helper focuses Steam again.
+- **Xbox/Guide button on Deck**: SteamOS reserves the Steam/Guide button in
+  Game Mode, so Moonlight never receives it. Map a back button or chord in the
+  Moonlight shortcut's Steam Input layout to **Guide/Home** (or to a spare key)
+  to send a host-side Guide press.
 - **Sleep / Restart / Wake machine**: explicit controls in both clients. Wake
   sends a Wake-on-LAN packet from `SLEEP` or `OFFLINE` back to the desktop.
 - If a stream or LLM transition fails, the slave rolls the machine back to the

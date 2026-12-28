@@ -10,6 +10,7 @@ CONFIG=${KYTKIN_WOLF_CONFIG:-/etc/wolf/cfg/config.toml}
 WOLF_ENV=${KYTKIN_WOLF_ENV:-/etc/kytkin/wolf.env}
 COMPOSE=${KYTKIN_WOLF_COMPOSE:-/etc/kytkin/wolf/compose.yaml}
 SWAY_CONF=${KYTKIN_SWAY_CONF:-/etc/wolf/sway-steam.conf}
+WATCH_SCRIPT=${KYTKIN_SWAY_WATCH:-/etc/wolf/kytkin-sway-watch.py}
 STEAM_LIBRARY=${KYTKIN_STEAM_LIBRARY:-}
 RESTART=1
 DRY_RUN=0
@@ -85,8 +86,9 @@ if [ -n "$STEAM_LIBRARY" ]; then
 fi
 
 if [ "$DRY_RUN" -eq 0 ] && [ -f "$ROOT/deploy/wolf/sway-steam.conf" ]; then
-  install -d -m 0755 "$(dirname "$SWAY_CONF")"
+  install -d -m 0755 "$(dirname "$SWAY_CONF")" "$(dirname "$WATCH_SCRIPT")"
   install -m 0644 "$ROOT/deploy/wolf/sway-steam.conf" "$SWAY_CONF"
+  install -m 0755 "$ROOT/deploy/wolf/kytkin-sway-watch.py" "$WATCH_SCRIPT"
 fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
@@ -95,7 +97,7 @@ else
   echo "==> configuring $CONFIG (Steam root: ${STEAM_ROOT:-none}, Sway config: $SWAY_CONF)"
 fi
 
-python3 - "$CONFIG" "$STEAM_ROOT" "$SWAY_CONF" "$DRY_RUN" <<'PY'
+python3 - "$CONFIG" "$STEAM_ROOT" "$SWAY_CONF" "$WATCH_SCRIPT" "$DRY_RUN" <<'PY'
 import datetime
 import json
 import os
@@ -104,7 +106,7 @@ import shutil
 import sys
 import uuid
 
-config_path, steam_root, sway_conf, dry_run = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
+config_path, steam_root, sway_conf, watch_script, dry_run = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5] == "1"
 try:
     import tomllib
 except ImportError:
@@ -163,6 +165,8 @@ if steam_root and os.path.isdir(steamapps):
 
 if sway_conf:
     add_mount(sway_conf, "/cfg/sway/config", "ro")
+if watch_script:
+    add_mount(watch_script, "/usr/local/bin/kytkin-sway-watch", "ro")
 
 if mount_entries:
     mounts = "[\n" + "\n".join("            " + q(entry) + "," for entry in mount_entries) + "\n        ]"

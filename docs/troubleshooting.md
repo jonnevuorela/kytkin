@@ -218,6 +218,11 @@ Boot/PCR state.
 - On the gaming PC hold **Esc** or gamepad **Select** for 3 seconds.
 - If a stream transition failed, the slave now rolls back to the desktop and
   the master adopts `DESKTOP`; the UI shows the last transition error.
+- In the direct Steam app, if a game and Steam look stacked, cycle them with
+  Alt+Tab / Alt+Shift+Tab, F13/F14 (Steam Input), or controller L1+R1+D-pad
+  Left/Right. The Sway watcher refocuses Steam when the game window closes.
+- The Xbox/Guide button is consumed by SteamOS Game Mode; map a back button or
+  chord to Guide/Home in Moonlight's Steam Input layout.
 - If the desktop still does not return, inspect:
 
   ```sh

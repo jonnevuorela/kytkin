@@ -289,6 +289,7 @@ assert not any("/home/retro/.steam/steam/" in m for m in mounts)
 assert any(str(e).startswith("RUN_SWAY=") and "true" in str(e).lower() for e in env)
 assert not any(str(e).startswith("RUN_GAMESCOPE=") for e in env)
 assert any(":/cfg/sway/config:ro" in m for m in mounts)
+assert any(":/usr/local/bin/kytkin-sway-watch:ro" in m for m in mounts)
 assert any(":/home/retro/.local/share/Steam/steamapps:rw" in m for m in mounts)
 PY
     then
@@ -296,10 +297,15 @@ PY
     else
       fail "Steam app config is outdated (run sudo scripts/wolf-configure-steam.sh)"
     fi
-    if [ -r /etc/wolf/sway-steam.conf ] && ! grep -qE '^[[:space:]]*bar([[:space:]]|$)|waybar' /etc/wolf/sway-steam.conf; then
-      ok "/etc/wolf/sway-steam.conf disables the Sway bar"
+    if [ -r /etc/wolf/sway-steam.conf ] && ! grep -qE '^[[:space:]]*bar([[:space:]]|$)|waybar' /etc/wolf/sway-steam.conf && grep -q 'workspace_layout stacking' /etc/wolf/sway-steam.conf; then
+      ok "/etc/wolf/sway-steam.conf disables the Sway bar and stacks windows"
     else
-      fail "/etc/wolf/sway-steam.conf missing or still starts a Sway bar (run sudo scripts/install-wolf.sh or wolf-configure-steam.sh)"
+      fail "/etc/wolf/sway-steam.conf missing, starts a Sway bar or lacks stacking layout (run sudo scripts/install-wolf.sh or wolf-configure-steam.sh)"
+    fi
+    if [ -x /etc/wolf/kytkin-sway-watch.py ]; then
+      ok "/etc/wolf/kytkin-sway-watch.py is installed"
+    else
+      fail "/etc/wolf/kytkin-sway-watch.py missing (run sudo scripts/install-wolf.sh or wolf-configure-steam.sh)"
     fi
     if find /etc/wolf -path '*/Steam/.steam/steam' -type d 2>/dev/null | grep -q .; then
       fail "stale non-symlink Steam/.steam/steam directory in /etc/wolf app state (rerun scripts/wolf-configure-steam.sh or clean empty legacy dirs)"
