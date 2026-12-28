@@ -1,0 +1,11 @@
+{
+  "name": "Wolf Control",
+  "author": "Wolf Control contributors",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["control", "remote"],
+    "description": "Control plane for a Linux gaming machine and homelab server.",
+    "image": ""
+  }
+}
