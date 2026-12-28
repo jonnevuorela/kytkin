@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.0](https://github.com/jonnevuorela/kytkin/compare/state-v0.1.0...state-v0.2.0) (2026-12-28)
+
+
+### Features
+
+* add machine restart action ([7be7dfb](https://github.com/jonnevuorela/kytkin/commit/7be7dfb95019109306f058b0c2b3831da5589292))
+* **state:** add presence state machine ([f95d8de](https://github.com/jonnevuorela/kytkin/commit/f95d8de8c075b88c18f4d0ae1e48cab913dea4e5))
+* **state:** support returning to the desktop ([6e297b4](https://github.com/jonnevuorela/kytkin/commit/6e297b44e4b9d8b9054af61067db5bb3c878720e))
+
 ## [1.1.0](https://github.com/jonnevuorela/kytkin/compare/state-v1.0.0...state-v1.1.0) (2026-12-28)
 
 
