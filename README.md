@@ -126,10 +126,12 @@ Important master variables: `KYTKIN_TOKEN`, `KYTKIN_LISTEN_ADDR`, `KYTKIN_SLAVE_
 `KYTKIN_WAKE_TIMEOUT`, `KYTKIN_LLM_WAIT_TIMEOUT`, `KYTKIN_AUTO_SLEEP`).
 
 Important slave variables: `KYTKIN_MASTER_URL`, `KYTKIN_TOKEN`, `KYTKIN_STRATA_URL`,
-transition commands (`KYTKIN_KYTKIN_UP_CMD`, `KYTKIN_KYTKIN_DOWN_CMD`,
-`KYTKIN_STRATA_START_CMD`, `KYTKIN_STRATA_STOP_CMD`, `KYTKIN_DESKTOP_STOP_CMD`,
-`KYTKIN_DESKTOP_START_CMD`, `KYTKIN_SUSPEND_CMD`, `KYTKIN_POWEROFF_CMD`) and the
-inhibitor hooks (`KYTKIN_INHIBITOR_CMD`, `KYTKIN_GAME_PROCESSES`).
+`KYTKIN_STREAM_READY_ADDR`, transition commands (`KYTKIN_STREAM_UP_CMD`,
+`KYTKIN_STREAM_DOWN_CMD`, `KYTKIN_STRATA_START_CMD`, `KYTKIN_STRATA_STOP_CMD`,
+`KYTKIN_DESKTOP_STOP_CMD`, `KYTKIN_DESKTOP_START_CMD`, `KYTKIN_SUSPEND_CMD`,
+`KYTKIN_POWEROFF_CMD`, `KYTKIN_REBOOT_CMD`), the stream escape gesture
+(`KYTKIN_ESCAPE_HOLD`, `KYTKIN_ESCAPE_KEYS`) and the inhibitor hooks
+(`KYTKIN_INHIBITOR_CMD`, `KYTKIN_GAME_PROCESSES`).
 
 ## API
 
@@ -194,13 +196,17 @@ devices and invokes `loginctl`, `systemctl`, Docker and the configured
 transition commands. A typical transition:
 
 - `STREAM`: terminate the desktop session, `docker compose up -d` for Wolf,
-  wait until `KYTKIN_KYTKIN_READY_ADDR` accepts TCP connections.
+  wait until `KYTKIN_STREAM_READY_ADDR` accepts TCP connections. Hold `Esc`
+  (or a configured key such as gamepad Select) for `KYTKIN_ESCAPE_HOLD`
+  (default 3 seconds) on the machine to escape the stream and return to the
+  desktop. The slave reports the escape to the master, which adopts `DESKTOP`.
 - `LLM`: terminate the desktop session, start Strata with
   `KYTKIN_STRATA_START_CMD`, wait until `GET $KYTKIN_STRATA_URL/v1/models` returns 200.
 - `DESKTOP`: stop Wolf or Strata, optionally run `KYTKIN_DESKTOP_START_CMD`; the
   display manager is expected to bring the local session back.
-- `SLEEP`: report `SLEEP` to the master first, then run `systemctl suspend` or
-  `systemctl poweroff`. After resume the agent reports `DESKTOP`.
+- `SLEEP`: report `SLEEP` to the master first, then run `systemctl suspend`,
+  `systemctl poweroff` or `systemctl reboot`. After resume or reboot the agent
+  reports `DESKTOP`.
 
 ### LUKS and Wake-on-LAN
 

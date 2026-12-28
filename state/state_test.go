@@ -172,6 +172,56 @@ func TestModeRequestFromIdleSwitches(t *testing.T) {
 	}
 }
 
+func TestEscapeGestureReturnsToDesktop(t *testing.T) {
+	f := newFixture(t)
+	f.checkin(idleReport(1000))
+	if _, err := f.m.RequestMode(protocol.ModeStream, protocol.OverrideNone, "", f.now); err != nil {
+		t.Fatal(err)
+	}
+	f.checkin(streamReport(true, ""))
+	before := f.m.Status(f.now)
+	if before.Presence != protocol.PresenceStream {
+		t.Fatalf("presence = %s", before.Presence)
+	}
+
+	// The slave reports the escape gesture while it is still stopping Wolf.
+	resp := f.checkin(protocol.SlaveReport{
+		Mode:            protocol.ModeStream,
+		WolfReady:       true,
+		Phase:           protocol.PhaseStoppingStream,
+		EscapeRequested: true,
+	})
+	if resp.DesiredMode != protocol.ModeDesktop {
+		t.Fatalf("desired = %s, want DESKTOP", resp.DesiredMode)
+	}
+	s := f.m.Status(f.now)
+	if s.Presence != protocol.PresenceWaking || s.DesiredMode != protocol.ModeDesktop || s.StateVersion != before.StateVersion+1 {
+		t.Fatalf("status = %+v", s)
+	}
+	found := false
+	for _, e := range f.m.Timeline() {
+		if strings.Contains(e.Message, "escape gesture on machine") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("timeline does not mention the escape gesture")
+	}
+
+	f.checkin(activeReport(1))
+	if s := f.m.Status(f.now); s.Presence != protocol.PresenceDesktopActive || s.DesiredMode != protocol.ModeDesktop {
+		t.Fatalf("status after desktop returns = %+v", s)
+	}
+
+	// Repeating the flag on the desktop must not change anything or wake the machine.
+	version := f.m.Status(f.now).StateVersion
+	f.checkin(protocol.SlaveReport{Mode: protocol.ModeDesktop, EscapeRequested: true})
+	if s := f.m.Status(f.now); s.StateVersion != version || s.Presence != protocol.PresenceDesktopActive {
+		t.Fatalf("repeated escape changed state: %+v", s)
+	}
+}
+
 func TestReturnToDesktopFromStream(t *testing.T) {
 	f := newFixture(t)
 	f.checkin(idleReport(1000))

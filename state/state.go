@@ -204,6 +204,16 @@ func (m *Machine) HandleCheckin(rep protocol.SlaveReport, now time.Time) protoco
 		m.cancelGraceToHold(now, "override cancelled on the machine")
 	}
 
+	// A local escape gesture while streaming asks the control plane to abandon
+	// the stream and bring the desktop back. The slave already starts its
+	// local transition; the master adopts the desktop as soon as it reports it.
+	if rep.EscapeRequested {
+		switch m.presence {
+		case protocol.PresenceStream, protocol.PresenceLLM, protocol.PresenceWaking, protocol.PresenceGraceCountdown:
+			_, _ = m.returnToDesktop(protocol.OverrideNone, "escape gesture on machine", now)
+		}
+	}
+
 	m.reconcile(now)
 	return m.response(now)
 }

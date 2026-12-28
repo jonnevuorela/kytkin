@@ -25,6 +25,11 @@ const (
 	relY = 0x01
 )
 
+type keyID struct {
+	dev  string
+	code uint16
+}
+
 // inputEvent is the 64-bit Linux struct input_event (24 bytes).
 type inputEvent struct {
 	Sec   int64
@@ -68,29 +73,37 @@ func qualifies(ev inputEvent, jitter int32) bool {
 
 // InputMonitor watches /dev/input/event* without grabbing devices.
 type InputMonitor struct {
-	dir    string
-	jitter int32
-	log    *slog.Logger
+	dir     string
+	jitter  int32
+	log     *slog.Logger
+	tracked map[uint16]struct{}
 
 	mu           sync.Mutex
 	lastActivity time.Time
 	activity     uint64
 	opened       map[string]bool
 	warned       map[string]bool
+	down         map[keyID]time.Time
 }
 
-func NewInputMonitor(dir string, jitter int32, logger *slog.Logger) *InputMonitor {
+func NewInputMonitor(dir string, jitter int32, keys []uint16, logger *slog.Logger) *InputMonitor {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &InputMonitor{
+	m := &InputMonitor{
 		dir:          dir,
 		jitter:       jitter,
 		log:          logger,
+		tracked:      make(map[uint16]struct{}),
 		lastActivity: time.Now(),
 		opened:       make(map[string]bool),
 		warned:       make(map[string]bool),
+		down:         make(map[keyID]time.Time),
 	}
+	for _, code := range keys {
+		m.tracked[code] = struct{}{}
+	}
+	return m
 }
 
 func (m *InputMonitor) Start(ctx context.Context) {
@@ -141,15 +154,15 @@ func (m *InputMonitor) warnOnce(key, msg string) {
 }
 
 func (m *InputMonitor) readLoop(ctx context.Context, path string) {
+	base := filepath.Base(path)
 	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		m.warnOnce("open:"+err.Error(), "cannot open input devices (run as root or grant read access): "+err.Error())
-		m.mu.Lock()
-		m.opened[filepath.Base(path)] = false
-		m.mu.Unlock()
+		m.releaseDevice(base)
 		return
 	}
 	defer syscall.Close(fd)
+	defer m.releaseDevice(base)
 
 	buf := make([]byte, 24*64)
 	for {
@@ -160,10 +173,13 @@ func (m *InputMonitor) readLoop(ctx context.Context, path string) {
 		}
 		n, err := syscall.Read(fd, buf)
 		if n > 0 {
+			now := time.Now()
 			for off := 0; off+24 <= n; off += 24 {
-				if qualifies(parseInputEvent(buf[off:off+24]), m.jitter) {
-					m.markActivity(time.Now())
+				ev := parseInputEvent(buf[off : off+24])
+				if qualifies(ev, m.jitter) {
+					m.markActivity(now)
 				}
+				m.trackKey(base, ev, now)
 			}
 		}
 		if err != nil && !errors.Is(err, syscall.EAGAIN) && !errors.Is(err, syscall.EINTR) {
@@ -173,6 +189,62 @@ func (m *InputMonitor) readLoop(ctx context.Context, path string) {
 			time.Sleep(100 * time.Millisecond)
 		}
 	}
+}
+
+func (m *InputMonitor) trackKey(dev string, ev inputEvent, now time.Time) {
+	if ev.Type != evKey {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.tracked[ev.Code]; !ok {
+		return
+	}
+	id := keyID{dev: dev, code: ev.Code}
+	switch ev.Value {
+	case 1:
+		if _, ok := m.down[id]; !ok {
+			m.down[id] = now
+		}
+	case 0:
+		delete(m.down, id)
+	}
+}
+
+func (m *InputMonitor) releaseDevice(dev string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	// Allow the scanner to reopen the path if the device reappears with the
+	// same event number (for example a Wolf uinput device after a restart).
+	m.opened[dev] = false
+	for id := range m.down {
+		if id.dev == dev {
+			delete(m.down, id)
+		}
+	}
+}
+
+// EscapeHeld returns how long any tracked key has been held continuously.
+func (m *InputMonitor) EscapeHeld(now time.Time) time.Duration {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var longest time.Duration
+	for _, since := range m.down {
+		if d := now.Sub(since); d > longest {
+			longest = d
+		}
+	}
+	return longest
+}
+
+// ResetKeys forgets currently held tracked keys. Key repeats do not restart
+// the hold, so a fresh press is required after a reset.
+func (m *InputMonitor) ResetKeys() {
+	m.mu.Lock()
+	for id := range m.down {
+		delete(m.down, id)
+	}
+	m.mu.Unlock()
 }
 
 func (m *InputMonitor) markActivity(now time.Time) {

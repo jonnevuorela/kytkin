@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 )
 
@@ -32,7 +33,14 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	logger.Info("slave starting", "master", cfg.MasterURL, "strata", cfg.StrataURL, "idle_timeout", cfg.IdleTimeout.String())
+	logger.Info("slave starting",
+		"master", cfg.MasterURL,
+		"strata", cfg.StrataURL,
+		"idle_timeout", cfg.IdleTimeout.String(),
+		"wolf_ready", cfg.WolfReadyAddr,
+		"wolf_up_cmd_set", strings.TrimSpace(cfg.WolfUpCmd) != "",
+		"escape_hold", cfg.EscapeHold.String(),
+	)
 	agent.Run(ctx)
 	logger.Info("slave stopped")
 }

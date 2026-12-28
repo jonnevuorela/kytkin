@@ -89,6 +89,7 @@ type Agent struct {
 	failedTarget       protocol.Mode
 	failedVersion      uint64
 	failedUntil        time.Time
+	escapeRequested    bool
 
 	signalCh chan struct{}
 }
@@ -101,7 +102,7 @@ func newAgent(cfg config, logger *slog.Logger) *Agent {
 		cfg:             cfg,
 		client:          newMasterClient(cfg.MasterURL, cfg.Token),
 		log:             logger,
-		input:           NewInputMonitor(cfg.InputDir, cfg.InputJitterPx, logger),
+		input:           NewInputMonitor(cfg.InputDir, cfg.InputJitterPx, cfg.EscapeKeys, logger),
 		mode:            protocol.ModeDesktop,
 		desired:         protocol.ModeDesktop,
 		graceLastSecond: -1,
@@ -162,7 +163,12 @@ func (a *Agent) reportOnce(ctx context.Context) {
 	a.inFlightLLM = resp.InFlightLLM
 	if resp.StateVersion >= a.appliedVersion {
 		a.appliedVersion = resp.StateVersion
-		a.desired = resp.DesiredMode
+		if a.escapeRequested && resp.DesiredMode == protocol.ModeDesktop {
+			a.escapeRequested = false
+		}
+		if !a.escapeRequested {
+			a.desired = resp.DesiredMode
+		}
 		a.power = resp.PowerAction
 		if graceNow {
 			if !a.graceActive || !a.graceDeadline.Equal(*resp.Deadline) {
@@ -197,6 +203,7 @@ func (a *Agent) buildReport(now time.Time, cancel bool) protocol.SlaveReport {
 	version := a.appliedVersion
 	inFlight := a.inFlightLLM
 	errText := a.lastError
+	escape := a.escapeRequested
 	a.mu.Unlock()
 
 	age := a.input.Age(now).Seconds()
@@ -204,17 +211,41 @@ func (a *Agent) buildReport(now time.Time, cancel bool) protocol.SlaveReport {
 	idle := mode == protocol.ModeDesktop && phase == "" && len(inhibitors) == 0 && age >= a.cfg.IdleTimeout.Seconds()
 
 	return protocol.SlaveReport{
-		Mode:           mode,
-		AppliedVersion: version,
-		LastInputAgeS:  age,
-		DesktopIdle:    idle,
-		Inhibitors:     inhibitors,
-		WolfReady:      mode == protocol.ModeStream && tcpReady(a.cfg.WolfReadyAddr),
-		StrataReady:    mode == protocol.ModeLLM && strataReady(a.cfg.StrataURL),
-		Phase:          phase,
-		CancelOverride: cancel,
-		Error:          errText,
+		Mode:            mode,
+		AppliedVersion:  version,
+		LastInputAgeS:   age,
+		DesktopIdle:     idle,
+		Inhibitors:      inhibitors,
+		WolfReady:       mode == protocol.ModeStream && tcpReady(a.cfg.WolfReadyAddr),
+		StrataReady:     mode == protocol.ModeLLM && strataReady(a.cfg.StrataURL),
+		Phase:           phase,
+		CancelOverride:  cancel,
+		EscapeRequested: escape,
+		Error:           errText,
 	}
+}
+
+// checkEscape returns to the desktop when a configured key (Esc by default)
+// is held while streaming. The local transition starts immediately; the
+// EscapeRequested flag tells the master to adopt the desktop.
+func (a *Agent) checkEscape() {
+	if a.cfg.EscapeHold <= 0 || len(a.cfg.EscapeKeys) == 0 {
+		return
+	}
+	if a.input.EscapeHeld(time.Now()) < a.cfg.EscapeHold {
+		return
+	}
+	a.mu.Lock()
+	if a.escapeRequested || a.graceActive || a.mode != protocol.ModeStream || a.desired != protocol.ModeStream {
+		a.mu.Unlock()
+		return
+	}
+	a.escapeRequested = true
+	a.desired = protocol.ModeDesktop
+	a.mu.Unlock()
+	a.input.ResetKeys()
+	a.log.Info("escape gesture detected; returning to desktop", "hold", a.cfg.EscapeHold.String())
+	a.signal()
 }
 
 func (a *Agent) notifyGrace(ctx context.Context) {
@@ -256,6 +287,7 @@ func (a *Agent) executor(ctx context.Context) {
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
 	for {
+		a.checkEscape()
 		select {
 		case <-ctx.Done():
 			return

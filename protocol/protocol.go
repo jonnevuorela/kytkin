@@ -110,16 +110,17 @@ type PowerRequest struct {
 
 // SlaveReport is posted by the slave to POST /internal/slave/checkin.
 type SlaveReport struct {
-	Mode           Mode        `json:"mode"`
-	AppliedVersion uint64      `json:"applied_version"`
-	LastInputAgeS  float64     `json:"last_input_age_s"`
-	DesktopIdle    bool        `json:"desktop_idle"`
-	Inhibitors     []Inhibitor `json:"inhibitors"`
-	WolfReady      bool        `json:"wolf_ready"`
-	StrataReady    bool        `json:"strata_ready"`
-	Phase          Phase       `json:"phase,omitempty"`
-	CancelOverride bool        `json:"cancel_override,omitempty"`
-	Error          string      `json:"error,omitempty"`
+	Mode            Mode        `json:"mode"`
+	AppliedVersion  uint64      `json:"applied_version"`
+	LastInputAgeS   float64     `json:"last_input_age_s"`
+	DesktopIdle     bool        `json:"desktop_idle"`
+	Inhibitors      []Inhibitor `json:"inhibitors"`
+	WolfReady       bool        `json:"wolf_ready"`
+	StrataReady     bool        `json:"strata_ready"`
+	Phase           Phase       `json:"phase,omitempty"`
+	CancelOverride  bool        `json:"cancel_override,omitempty"`
+	EscapeRequested bool        `json:"escape_requested,omitempty"`
+	Error           string      `json:"error,omitempty"`
 }
 
 // CheckinResponse tells the slave what the master wants it to do.
