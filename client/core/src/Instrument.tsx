@@ -79,7 +79,7 @@ export function Instrument({ status, now }: Props) {
         y1={120 + sin * R_INNER}
         x2={120 + cos * R_OUTER}
         y2={120 + sin * R_OUTER}
-        className={`wc-seg ${i < lit ? 'wc-seg--lit' : 'wc-seg--dim'}`}
+        className={`kt-seg ${i < lit ? 'kt-seg--lit' : 'kt-seg--dim'}`}
       />,
     );
   }
@@ -90,26 +90,26 @@ export function Instrument({ status, now }: Props) {
     const remainingMs = deadline ? Math.max(0, deadline - now) : (status.grace_remaining_s ?? 0) * 1000;
     center = (
       <>
-        <span className="wc-instrument__value">
+        <span className="kt-instrument__value">
           {(remainingMs / 1000).toFixed(1)}
           <small>s</small>
         </span>
-        <span className="wc-instrument__caption">{targetLabel(status)}</span>
+        <span className="kt-instrument__caption">{targetLabel(status)}</span>
       </>
     );
   } else if (waking) {
     center = (
       <>
-        <span className="wc-instrument__value wc-instrument__value--step">{phaseStep(status.phase) + 1}/4</span>
-        <span className="wc-instrument__caption">{phaseLabel(status.phase, status)}</span>
+        <span className="kt-instrument__value kt-instrument__value--step">{phaseStep(status.phase) + 1}/4</span>
+        <span className="kt-instrument__caption">{phaseLabel(status.phase, status)}</span>
       </>
     );
   } else if (status.presence === 'MANUAL_HOLD' && status.manual_hold_until) {
     const remain = new Date(status.manual_hold_until).getTime() - now;
     center = (
       <>
-        <span className="wc-instrument__value wc-instrument__value--step">{formatRemaining(remain)}</span>
-        <span className="wc-instrument__caption">hold remaining</span>
+        <span className="kt-instrument__value kt-instrument__value--step">{formatRemaining(remain)}</span>
+        <span className="kt-instrument__caption">hold remaining</span>
       </>
     );
   } else {
@@ -123,8 +123,8 @@ export function Instrument({ status, now }: Props) {
             : 'stable';
     center = (
       <>
-        <span className="wc-instrument__presence">{PRESENCE_LABEL[status.presence]}</span>
-        <span className="wc-instrument__caption">{target}</span>
+        <span className="kt-instrument__presence">{PRESENCE_LABEL[status.presence]}</span>
+        <span className="kt-instrument__caption">{target}</span>
       </>
     );
   }
@@ -133,16 +133,16 @@ export function Instrument({ status, now }: Props) {
   const steps = ['Wake', 'Release', 'Start', 'Ready'];
 
   return (
-    <section className="wc-instrument wc-panel" aria-label={`Machine state: ${PRESENCE_LABEL[status.presence]}`}>
-      <div className={`wc-instrument__dial wc-tone--${tone}`}>
-        <svg viewBox="0 0 240 240" className="wc-instrument__svg" aria-hidden="true">
+    <section className="kt-instrument kt-panel" aria-label={`Machine state: ${PRESENCE_LABEL[status.presence]}`}>
+      <div className={`kt-instrument__dial kt-tone--${tone}`}>
+        <svg viewBox="0 0 240 240" className="kt-instrument__svg" aria-hidden="true">
           <g>{lines}</g>
           {waking && (
             <circle
               cx="120"
               cy="120"
               r="99.5"
-              className="wc-instrument__sweep"
+              className="kt-instrument__sweep"
               fill="none"
               strokeWidth="3"
               strokeDasharray="46 580"
@@ -150,37 +150,37 @@ export function Instrument({ status, now }: Props) {
             />
           )}
         </svg>
-        <div className="wc-instrument__center" aria-live="polite">
+        <div className="kt-instrument__center" aria-live="polite">
           {center}
         </div>
       </div>
 
       {waking && (
-        <ol className="wc-steps" aria-label="Transition progress">
+        <ol className="kt-steps" aria-label="Transition progress">
           {steps.map((label, i) => (
             <li
               key={label}
-              className={`wc-steps__item ${i < step ? 'is-done' : ''} ${i === step ? 'is-active' : ''}`}
+              className={`kt-steps__item ${i < step ? 'is-done' : ''} ${i === step ? 'is-active' : ''}`}
             >
-              <span className="wc-steps__bar" />
-              <span className="wc-steps__label">{label}</span>
+              <span className="kt-steps__bar" />
+              <span className="kt-steps__label">{label}</span>
             </li>
           ))}
         </ol>
       )}
 
-      <dl className="wc-meta">
+      <dl className="kt-meta">
         <div>
           <dt>Version</dt>
-          <dd className="wc-num">{status.state_version}</dd>
+          <dd className="kt-num">{status.state_version}</dd>
         </div>
         <div>
           <dt>Last seen</dt>
-          <dd className="wc-num">{formatTime(status.last_seen)}</dd>
+          <dd className="kt-num">{formatTime(status.last_seen)}</dd>
         </div>
         <div>
           <dt>Input</dt>
-          <dd className="wc-num">
+          <dd className="kt-num">
             {status.last_input_age_s !== undefined ? `${Math.round(status.last_input_age_s)} s` : '—'}
           </dd>
         </div>

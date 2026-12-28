@@ -89,7 +89,7 @@ export class ApiClient {
     return this.request<TimelineEntry[]>('GET', '/api/v1/timeline');
   }
 
-  requestMode(mode: 'STREAM' | 'LLM', override: Override, reason?: string): Promise<Status> {
+  requestMode(mode: 'DESKTOP' | 'STREAM' | 'LLM', override: Override, reason?: string): Promise<Status> {
     return this.request<Status>('POST', '/api/v1/mode', { mode, override, ...(reason ? { reason } : {}) });
   }
 

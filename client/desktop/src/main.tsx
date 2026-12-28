@@ -1,6 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { WolfControlApp, copyTextFallback, type PlatformAdapter } from '@wolf-control/core';
+import { KytkinApp, copyTextFallback, type PlatformAdapter } from '@kytkin/core';
 import './main.css';
 
 interface WolfBridge {
@@ -31,6 +31,6 @@ const desktopAdapter: PlatformAdapter = {
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <WolfControlApp adapter={desktopAdapter} />
+    <KytkinApp adapter={desktopAdapter} />
   </React.StrictMode>,
 );

@@ -30,20 +30,20 @@ export function Setup({ initial, title = 'Connect to master', message, onSave, o
   };
 
   return (
-    <main className="wc-app wc-setup">
-      <div className="wc-setup__card wc-panel">
-        <p className="wc-setup__eyebrow">Wolf Control</p>
-        <h1 className="wc-setup__title">{title}</h1>
+    <main className="kt-app kt-setup">
+      <div className="kt-setup__card kt-panel">
+        <p className="kt-setup__eyebrow">Kytkin</p>
+        <h1 className="kt-setup__title">{title}</h1>
         {message && (
-          <p className="wc-alert wc-alert--inline" role="alert">
+          <p className="kt-alert kt-alert--inline" role="alert">
             {message}
           </p>
         )}
-        <form className="wc-form" onSubmit={submit} noValidate>
-          <label className="wc-field">
-            <span className="wc-field__label">Master URL</span>
+        <form className="kt-form" onSubmit={submit} noValidate>
+          <label className="kt-field">
+            <span className="kt-field__label">Master URL</span>
             <input
-              className="wc-input"
+              className="kt-input"
               type="url"
               inputMode="url"
               autoComplete="url"
@@ -54,10 +54,10 @@ export function Setup({ initial, title = 'Connect to master', message, onSave, o
               required
             />
           </label>
-          <label className="wc-field">
-            <span className="wc-field__label">Access token</span>
+          <label className="kt-field">
+            <span className="kt-field__label">Access token</span>
             <input
-              className="wc-input"
+              className="kt-input"
               type="password"
               autoComplete="current-password"
               value={token}
@@ -66,22 +66,22 @@ export function Setup({ initial, title = 'Connect to master', message, onSave, o
             />
           </label>
           {error && (
-            <p className="wc-alert" role="alert">
+            <p className="kt-alert" role="alert">
               {error}
             </p>
           )}
-          <div className="wc-actions">
-            <button type="submit" className="wc-btn wc-btn--primary">
+          <div className="kt-actions">
+            <button type="submit" className="kt-btn kt-btn--primary">
               Save connection
             </button>
             {onCancel && (
-              <button type="button" className="wc-btn" onClick={onCancel}>
+              <button type="button" className="kt-btn" onClick={onCancel}>
                 Cancel
               </button>
             )}
           </div>
         </form>
-        <p className="wc-copy wc-muted">The connection settings are stored only on this device.</p>
+        <p className="kt-copy kt-muted">The connection settings are stored only on this device.</p>
       </div>
     </main>
   );

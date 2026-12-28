@@ -1,11 +1,11 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { WolfControlApp, browserAdapter } from '@wolf-control/core';
+import { KytkinApp, browserAdapter } from '@kytkin/core';
 import './main.css';
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <WolfControlApp adapter={browserAdapter} />
+    <KytkinApp adapter={browserAdapter} />
   </React.StrictMode>,
 );
 

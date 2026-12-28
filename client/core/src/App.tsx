@@ -12,11 +12,11 @@ import {
   type Conflict,
 } from './panels';
 import { Setup } from './Setup';
-import type { ClientConfig, ConnectionState, Mode, Override, PowerAction, Status, TimelineEntry } from './types';
+import type { ClientConfig, ConnectionState, Override, PowerAction, Status, TimelineEntry } from './types';
 import { formatTime } from './util';
 import type { PlatformAdapter } from './platform';
 
-const STORAGE_KEY = 'wolf-control.config.v1';
+const STORAGE_KEY = 'kytkin.config.v1';
 
 function loadConfig(): ClientConfig | null {
   try {
@@ -47,13 +47,13 @@ const CONN_LABEL: Record<ConnectionState, string> = {
   auth_error: 'Auth error',
 };
 
-export interface WolfControlAppProps {
+export interface KytkinAppProps {
   adapter: PlatformAdapter;
   embedded?: boolean;
   initialConfig?: ClientConfig | null;
 }
 
-export function WolfControlApp({ adapter, embedded = false, initialConfig = null }: WolfControlAppProps) {
+export function KytkinApp({ adapter, embedded = false, initialConfig = null }: KytkinAppProps) {
   const [cfg, setCfg] = useState<ClientConfig | null>(() => initialConfig ?? loadConfig());
   const [editing, setEditing] = useState(false);
   const [connection, setConnection] = useState<ConnectionState>('connecting');
@@ -145,9 +145,8 @@ export function WolfControlApp({ adapter, embedded = false, initialConfig = null
     setActionError(e instanceof Error ? e.message : 'Unexpected error');
   };
 
-  const actMode = async (mode: Mode, override: Override, reason?: string) => {
+  const actMode = async (mode: 'DESKTOP' | 'STREAM' | 'LLM', override: Override, reason?: string) => {
     if (!client || busy) return;
-    if (mode !== 'STREAM' && mode !== 'LLM') return;
     setBusy(`mode:${mode}:${override}`);
     setActionError(null);
     try {
@@ -238,6 +237,10 @@ export function WolfControlApp({ adapter, embedded = false, initialConfig = null
   const streamDisabled = isBusy || presence === 'STREAM' || wakingTo === 'STREAM';
   const llmDisabled = isBusy || presence === 'LLM' || wakingTo === 'LLM';
   const sleepDisabled = isBusy || presence === 'SLEEP' || wakingTo === 'SLEEP';
+  const canReturnToDesktop =
+    presence === 'STREAM' ||
+    presence === 'LLM' ||
+    (presence === 'WAKING' && (status?.desired_mode === 'STREAM' || status?.desired_mode === 'LLM'));
 
   let resultPanel: React.ReactNode = null;
   if (status) {
@@ -249,35 +252,35 @@ export function WolfControlApp({ adapter, embedded = false, initialConfig = null
       resultPanel = <LLMPanel baseUrl={client?.base ?? cfg.baseUrl} inFlight={status.in_flight_llm} onCopy={(url) => void copy(url, 'Endpoint')} />;
     } else if (status.presence === 'OFFLINE') {
       resultPanel = (
-        <section className="wc-panel" aria-label="Gaming machine offline">
-          <h2 className="wc-h2">Gaming machine offline</h2>
-          <p className="wc-copy">
+        <section className="kt-panel" aria-label="Gaming machine offline">
+          <h2 className="kt-h2">Gaming machine offline</h2>
+          <p className="kt-copy">
             No check-in from the agent{status.last_seen ? ` since ${formatTime(status.last_seen)}` : ''}.
           </p>
-          {status.last_error && <p className="wc-copy wc-error-text">{status.last_error}</p>}
+          {status.last_error && <p className="kt-copy kt-error-text">{status.last_error}</p>}
         </section>
       );
     } else if (status.presence === 'ERROR') {
       resultPanel = (
-        <section className="wc-panel wc-error-panel" role="alert" aria-label="Transition error">
-          <h2 className="wc-h2">Transition failed</h2>
-          <p className="wc-copy">{status.last_error || 'The agent did not reach the target state.'}</p>
-          <p className="wc-copy wc-muted">Check the agent on the gaming machine, then request the target again.</p>
+        <section className="kt-panel kt-error-panel" role="alert" aria-label="Transition error">
+          <h2 className="kt-h2">Transition failed</h2>
+          <p className="kt-copy">{status.last_error || 'The agent did not reach the target state.'}</p>
+          <p className="kt-copy kt-muted">Check the agent on the gaming machine, then request the target again.</p>
         </section>
       );
     } else if (status.presence === 'DESKTOP_ACTIVE' || status.presence === 'DESKTOP_IDLE') {
       resultPanel = (
-        <section className="wc-panel" aria-label="Desktop state">
-          <h2 className="wc-h2">{status.presence === 'DESKTOP_ACTIVE' ? 'Desktop in use' : 'Desktop idle'}</h2>
-          <p className="wc-copy">
+        <section className="kt-panel" aria-label="Desktop state">
+          <h2 className="kt-h2">{status.presence === 'DESKTOP_ACTIVE' ? 'Desktop in use' : 'Desktop idle'}</h2>
+          <p className="kt-copy">
             {status.presence === 'DESKTOP_ACTIVE'
               ? 'A primary switch is blocked while the desktop is active. You can request a 25 second warning.'
               : 'The desktop is idle and can be released for a stream or LLM session.'}
           </p>
           {status.inhibitors.length > 0 && (
-            <ul className="wc-chips" aria-label="Inhibitors">
+            <ul className="kt-chips" aria-label="Inhibitors">
               {status.inhibitors.map((inh, i) => (
-                <li key={`${inh.kind}-${i}`} className="wc-chip">
+                <li key={`${inh.kind}-${i}`} className="kt-chip">
                   {inh.detail || inh.kind}
                 </li>
               ))}
@@ -289,45 +292,55 @@ export function WolfControlApp({ adapter, embedded = false, initialConfig = null
   }
 
   return (
-    <div className={`wc-app ${embedded ? 'wc-app--compact' : ''}`}>
-      <header className="wc-header">
-        <div className="wc-brand">Wolf Control</div>
-        <div className="wc-header__right">
-          <span className={`wc-conn wc-conn--${connection}`} title={`Master: ${cfg.baseUrl}`}>
-            <span className="wc-conn__dot" aria-hidden="true" />
+    <div className={`kt-app ${embedded ? 'kt-app--compact' : ''}`}>
+      <header className="kt-header">
+        <div className="kt-brand">Kytkin</div>
+        <div className="kt-header__right">
+          <span className={`kt-conn kt-conn--${connection}`} title={`Master: ${cfg.baseUrl}`}>
+            <span className="kt-conn__dot" aria-hidden="true" />
             {CONN_LABEL[connection]}
           </span>
-          <button type="button" className="wc-btn wc-btn--ghost wc-btn--sm" onClick={() => setEditing(true)}>
+          <button type="button" className="kt-btn kt-btn--ghost kt-btn--sm" onClick={() => setEditing(true)}>
             Connection
           </button>
         </div>
       </header>
 
       {connection === 'offline' && (
-        <div className="wc-banner wc-banner--offline" role="status">
+        <div className="kt-banner kt-banner--offline" role="status">
           Master unreachable — retrying. Showing the last known state.
         </div>
       )}
 
       {!status ? (
-        <main className="wc-grid">
-          <section className="wc-panel wc-placeholder" aria-live="polite">
-            <h2 className="wc-h2">{connection === 'offline' ? 'Master unreachable' : 'Connecting to master'}</h2>
-            <p className="wc-copy wc-muted">
+        <main className="kt-grid">
+          <section className="kt-panel kt-placeholder" aria-live="polite">
+            <h2 className="kt-h2">{connection === 'offline' ? 'Master unreachable' : 'Connecting to master'}</h2>
+            <p className="kt-copy kt-muted">
               {connection === 'offline' ? 'Retrying with backoff. Check the master URL and that the service is running.' : 'Waiting for the first state snapshot.'}
             </p>
           </section>
         </main>
       ) : (
-        <main className="wc-grid">
-          <section className="wc-col wc-col--main">
+        <main className="kt-grid">
+          <section className="kt-col kt-col--main">
             <Instrument status={status} now={now} />
 
-            <section className="wc-panel wc-controls" aria-label="Primary actions">
-              <div className="wc-primary-row">
+            <section className="kt-panel kt-controls" aria-label="Primary actions">
+              {canReturnToDesktop && (
                 <button
                   type="button"
-                  className="wc-btn wc-btn--primary wc-btn--lg"
+                  className="kt-btn kt-btn--primary kt-btn--lg kt-btn--full"
+                  onClick={() => void actMode('DESKTOP', 'none', 'return to desktop')}
+                  disabled={isBusy}
+                >
+                  Return to desktop
+                </button>
+              )}
+              <div className="kt-primary-row">
+                <button
+                  type="button"
+                  className="kt-btn kt-btn--primary kt-btn--lg"
                   onClick={() => void actMode('STREAM', 'none', 'start stream')}
                   disabled={streamDisabled}
                 >
@@ -335,38 +348,38 @@ export function WolfControlApp({ adapter, embedded = false, initialConfig = null
                 </button>
                 <button
                   type="button"
-                  className="wc-btn wc-btn--accent wc-btn--lg"
+                  className="kt-btn kt-btn--accent kt-btn--lg"
                   onClick={() => void actMode('LLM', 'none', 'start llm')}
                   disabled={llmDisabled}
                 >
                   Start LLM
                 </button>
               </div>
-              <div className="wc-secondary-row">
+              <div className="kt-secondary-row">
                 <button
                   type="button"
-                  className="wc-btn wc-btn--ghost"
+                  className="kt-btn kt-btn--ghost"
                   onClick={() => void actPower('suspend', 'none', 'sleep')}
                   disabled={sleepDisabled}
                 >
                   Sleep
                 </button>
-                <span className="wc-small wc-muted">Primary actions never force a switch.</span>
+                <span className="kt-small kt-muted">Primary actions never force a switch.</span>
               </div>
             </section>
 
             {resultPanel}
           </section>
 
-          <section className="wc-col wc-col--side">
+          <section className="kt-col kt-col--side">
             {status.presence === 'GRACE_COUNTDOWN' && (
               <GraceCard status={status} now={now} busy={isBusy} onCancel={() => void cancelGrace()} />
             )}
             {status.presence === 'MANUAL_HOLD' && <HoldPanel status={status} now={now} />}
             {actionError && (
-              <div className="wc-alert" role="alert">
+              <div className="kt-alert" role="alert">
                 <span>{actionError}</span>
-                <button type="button" className="wc-btn wc-btn--ghost wc-btn--sm" onClick={() => setActionError(null)}>
+                <button type="button" className="kt-btn kt-btn--ghost kt-btn--sm" onClick={() => setActionError(null)}>
                   Dismiss
                 </button>
               </div>
@@ -396,7 +409,7 @@ export function WolfControlApp({ adapter, embedded = false, initialConfig = null
       )}
 
       {notice && (
-        <div className="wc-notice" role="status">
+        <div className="kt-notice" role="status">
           {notice}
         </div>
       )}

@@ -1,9 +1,9 @@
 {
-  "name": "@wolf-control/desktop",
+  "name": "@kytkin/desktop",
   "version": "0.0.0",
   "private": true,
-  "description": "Desktop shell for Wolf Control",
-  "author": "Wolf Control contributors",
+  "description": "Desktop shell for Kytkin",
+  "author": "Kytkin contributors",
   "main": "main.cjs",
   "scripts": {
     "build:ui": "tsc --noEmit && vite build",
@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@wolf-control/core": "workspace:*",
+    "@kytkin/core": "workspace:*",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
@@ -25,8 +25,8 @@
     "vite": "^6.0.5"
   },
   "build": {
-    "appId": "dev.wolfcontrol.desktop",
-    "productName": "Wolf Control",
+    "appId": "app.kytkin.desktop",
+    "productName": "Kytkin",
     "directories": {
       "output": "release"
     },
@@ -41,8 +41,8 @@
         "AppImage"
       ],
       "category": "Utility",
-      "executableName": "wolf-control",
-      "artifactName": "WolfControl-${version}-x86_64.${ext}",
+      "executableName": "kytkin",
+      "artifactName": "Kytkin-${version}-x86_64.${ext}",
       "synopsis": "Control plane client",
       "icon": "build/icon.png"
     }

@@ -57,7 +57,7 @@ export function HoldButton({ label, onConfirm, disabled = false, durationMs = 20
   return (
     <button
       type="button"
-      className={`wc-btn wc-btn--danger wc-hold ${holding ? 'is-holding' : ''}`}
+      className={`kt-btn kt-btn--danger kt-hold ${holding ? 'is-holding' : ''}`}
       disabled={disabled}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
@@ -80,15 +80,17 @@ export function HoldButton({ label, onConfirm, disabled = false, durationMs = 20
       onBlur={stop}
       aria-label={`${label}. Hold for ${Math.round(durationMs / 1000)} seconds.`}
     >
-      <span className="wc-hold__fill" style={{ transform: `scaleX(${progress})` }} aria-hidden="true" />
-      <span className="wc-hold__label">{label}</span>
+      <span className="kt-hold__fill" style={{ transform: `scaleX(${progress})` }} aria-hidden="true" />
+      <span className="kt-hold__label">{label}</span>
     </button>
   );
 }
 
-type ForceTarget = 'STREAM' | 'LLM' | 'suspend' | 'poweroff';
+type RecoveryMode = 'DESKTOP' | 'STREAM' | 'LLM';
+type ForceTarget = RecoveryMode | 'suspend' | 'poweroff';
 
 const FORCE_TARGETS: { value: ForceTarget; label: string }[] = [
+  { value: 'DESKTOP', label: 'Desktop' },
   { value: 'STREAM', label: 'Stream' },
   { value: 'LLM', label: 'LLM' },
   { value: 'suspend', label: 'Sleep' },
@@ -97,7 +99,7 @@ const FORCE_TARGETS: { value: ForceTarget; label: string }[] = [
 
 interface RecoveryPanelProps {
   busy: boolean;
-  onForceMode: (mode: 'STREAM' | 'LLM') => void;
+  onForceMode: (mode: RecoveryMode) => void;
   onForcePower: (action: 'suspend' | 'poweroff') => void;
 }
 
@@ -107,26 +109,26 @@ export function RecoveryPanel({ busy, onForceMode, onForcePower }: RecoveryPanel
 
   const confirm = () => {
     setAck(false);
-    if (target === 'STREAM' || target === 'LLM') onForceMode(target);
+    if (target === 'DESKTOP' || target === 'STREAM' || target === 'LLM') onForceMode(target);
     else onForcePower(target);
   };
 
   const label = FORCE_TARGETS.find((t) => t.value === target)?.label ?? target;
 
   return (
-    <details className="wc-panel wc-recovery">
-      <summary className="wc-recovery__summary">Override and recovery</summary>
-      <div className="wc-recovery__body">
-        <p className="wc-copy">
+    <details className="kt-panel kt-recovery">
+      <summary className="kt-recovery__summary">Override and recovery</summary>
+      <div className="kt-recovery__body">
+        <p className="kt-copy">
           A force switch skips the 25 second warning and can interrupt an active desktop session. Unsaved work can be
           lost.
         </p>
-        <div className="wc-segmented" role="group" aria-label="Force target">
+        <div className="kt-segmented" role="group" aria-label="Force target">
           {FORCE_TARGETS.map((t) => (
             <button
               key={t.value}
               type="button"
-              className={`wc-segmented__btn ${target === t.value ? 'is-selected' : ''}`}
+              className={`kt-segmented__btn ${target === t.value ? 'is-selected' : ''}`}
               aria-pressed={target === t.value}
               onClick={() => setTarget(t.value)}
               disabled={busy}
@@ -135,7 +137,7 @@ export function RecoveryPanel({ busy, onForceMode, onForcePower }: RecoveryPanel
             </button>
           ))}
         </div>
-        <label className="wc-check">
+        <label className="kt-check">
           <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} disabled={busy} />
           <span>I understand unsaved work may be lost.</span>
         </label>
@@ -147,7 +149,7 @@ export function RecoveryPanel({ busy, onForceMode, onForcePower }: RecoveryPanel
 
 export interface Conflict {
   kind: 'mode' | 'power';
-  mode?: 'STREAM' | 'LLM';
+  mode?: 'DESKTOP' | 'STREAM' | 'LLM';
   action?: 'suspend' | 'poweroff';
   code: string;
   message: string;
@@ -177,7 +179,9 @@ export function ConflictPanel({
     conflict.kind === 'mode'
       ? conflict.mode === 'STREAM'
         ? 'Stream'
-        : 'LLM'
+        : conflict.mode === 'LLM'
+          ? 'LLM'
+          : 'Desktop'
       : conflict.action === 'suspend'
         ? 'Sleep'
         : 'Power off';
@@ -185,20 +189,20 @@ export function ConflictPanel({
 
   if (confirming) {
     return (
-      <section className="wc-panel wc-conflict" role="alert" aria-label="Confirm grace period">
-        <h2 className="wc-h2">Switch to {target} with a 25 s warning</h2>
-        <p className="wc-copy">
+      <section className="kt-panel kt-conflict" role="alert" aria-label="Confirm grace period">
+        <h2 className="kt-h2">Switch to {target} with a 25 s warning</h2>
+        <p className="kt-copy">
           The machine stays usable for 25 seconds, then the desktop session is closed and {target} starts. Save your
           work now.
         </p>
-        <p className="wc-copy wc-muted">
+        <p className="kt-copy kt-muted">
           The switch can be cancelled from the machine by moving the mouse or pressing a key, or from this panel.
         </p>
-        <div className="wc-actions">
-          <button type="button" className="wc-btn wc-btn--primary" onClick={onConfirmGrace} disabled={busy}>
+        <div className="kt-actions">
+          <button type="button" className="kt-btn kt-btn--primary" onClick={onConfirmGrace} disabled={busy}>
             Start 25 s warning
           </button>
-          <button type="button" className="wc-btn" onClick={onCancelConfirm} disabled={busy}>
+          <button type="button" className="kt-btn" onClick={onCancelConfirm} disabled={busy}>
             Keep desktop
           </button>
         </div>
@@ -207,21 +211,21 @@ export function ConflictPanel({
   }
 
   return (
-    <section className="wc-panel wc-conflict" role="alert" aria-label="Switch blocked">
-      <h2 className="wc-h2">{conflict.kind === 'mode' ? 'Switch blocked' : 'Power action blocked'}</h2>
-      <p className="wc-conflict__reason">{conflict.message}</p>
-      <div className="wc-actions">
+    <section className="kt-panel kt-conflict" role="alert" aria-label="Switch blocked">
+      <h2 className="kt-h2">{conflict.kind === 'mode' ? 'Switch blocked' : 'Power action blocked'}</h2>
+      <p className="kt-conflict__reason">{conflict.message}</p>
+      <div className="kt-actions">
         {canGrace && (
-          <button type="button" className="wc-btn wc-btn--primary" onClick={onAskConfirm} disabled={busy}>
+          <button type="button" className="kt-btn kt-btn--primary" onClick={onAskConfirm} disabled={busy}>
             Request switch (25 s warning)
           </button>
         )}
-        <button type="button" className="wc-btn" onClick={onDismiss} disabled={busy}>
+        <button type="button" className="kt-btn" onClick={onDismiss} disabled={busy}>
           Dismiss
         </button>
       </div>
       {!canGrace && (
-        <p className="wc-copy wc-muted">Forcing a switch is available under Override and recovery.</p>
+        <p className="kt-copy kt-muted">Forcing a switch is available under Override and recovery.</p>
       )}
     </section>
   );
@@ -244,20 +248,20 @@ export function GraceCard({ status, now, busy, onCancel }: GraceCardProps) {
   const isPower = status.pending_power === 'suspend' || status.pending_power === 'poweroff';
 
   return (
-    <section className="wc-panel wc-grace" role="alert" aria-label="Grace countdown">
-      <div className="wc-grace__head">
-        <h2 className="wc-h2">{isPower ? `${target} in` : `Switching to ${target} in`}</h2>
-        <span className="wc-grace__time wc-num">{sec} s</span>
+    <section className="kt-panel kt-grace" role="alert" aria-label="Grace countdown">
+      <div className="kt-grace__head">
+        <h2 className="kt-h2">{isPower ? `${target} in` : `Switching to ${target} in`}</h2>
+        <span className="kt-grace__time kt-num">{sec} s</span>
       </div>
-      <div className="wc-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)}>
-        <span className="wc-progress__fill" style={{ transform: `scaleX(${fraction})` }} />
+      <div className="kt-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)}>
+        <span className="kt-progress__fill" style={{ transform: `scaleX(${fraction})` }} />
       </div>
-      <p className="wc-copy wc-muted">
+      <p className="kt-copy kt-muted">
         Cancel here, or move the mouse or press a key on the machine. A local cancel activates manual hold for 30
         minutes.
       </p>
-      <div className="wc-actions">
-        <button type="button" className="wc-btn wc-btn--danger" onClick={onCancel} disabled={busy}>
+      <div className="kt-actions">
+        <button type="button" className="kt-btn kt-btn--danger" onClick={onCancel} disabled={busy}>
           Cancel switch
         </button>
       </div>
@@ -280,13 +284,13 @@ export function HoldPanel({ status, now }: HoldPanelProps) {
     until = formatTime(status.manual_hold_until);
   }
   return (
-    <section className="wc-panel wc-hold-panel" aria-label="Manual hold">
-      <h2 className="wc-h2">Manual hold</h2>
-      <p className="wc-copy">
+    <section className="kt-panel kt-hold-panel" aria-label="Manual hold">
+      <h2 className="kt-h2">Manual hold</h2>
+      <p className="kt-copy">
         Automatic and grace switches are paused{remaining ? ` for ${remaining}` : ''}
         {until ? ` (until ${until})` : ''}.
       </p>
-      <p className="wc-copy wc-muted">A force switch is available under Override and recovery.</p>
+      <p className="kt-copy kt-muted">A force switch is available under Override and recovery.</p>
     </section>
   );
 }
@@ -301,23 +305,23 @@ interface StreamPanelProps {
 export function StreamPanel({ status, busy, onCopy, onLaunch }: StreamPanelProps) {
   const hint = status.route_hint;
   return (
-    <section className="wc-panel wc-ready" aria-label="Stream ready">
-      <h2 className="wc-h2">Stream is running</h2>
+    <section className="kt-panel kt-ready" aria-label="Stream ready">
+      <h2 className="kt-h2">Stream is running</h2>
       {hint ? (
         <>
-          <p className="wc-copy">Connect with Moonlight using this address:</p>
-          <code className="wc-code">{hint}</code>
+          <p className="kt-copy">Connect with Moonlight using this address:</p>
+          <code className="kt-code">{hint}</code>
         </>
       ) : (
-        <p className="wc-copy">Connect with Moonlight to the gaming machine. Wolf is ready.</p>
+        <p className="kt-copy">Connect with Moonlight to the gaming machine. Wolf is ready.</p>
       )}
-      <div className="wc-actions">
+      <div className="kt-actions">
         {hint && (
-          <button type="button" className="wc-btn" onClick={() => onCopy(hint)}>
+          <button type="button" className="kt-btn" onClick={() => onCopy(hint)}>
             Copy address
           </button>
         )}
-        <button type="button" className="wc-btn wc-btn--primary" onClick={onLaunch} disabled={busy}>
+        <button type="button" className="kt-btn kt-btn--primary" onClick={onLaunch} disabled={busy}>
           Launch Moonlight
         </button>
       </div>
@@ -334,16 +338,16 @@ interface LLMPanelProps {
 export function LLMPanel({ baseUrl, inFlight, onCopy }: LLMPanelProps) {
   const endpoint = `${baseUrl.replace(/\/+$/, '')}/v1`;
   return (
-    <section className="wc-panel wc-ready" aria-label="LLM ready">
-      <h2 className="wc-h2">LLM is ready</h2>
-      <p className="wc-copy">OpenAI-compatible endpoint:</p>
-      <code className="wc-code">{endpoint}</code>
-      <div className="wc-actions">
-        <button type="button" className="wc-btn" onClick={() => onCopy(endpoint)}>
+    <section className="kt-panel kt-ready" aria-label="LLM ready">
+      <h2 className="kt-h2">LLM is ready</h2>
+      <p className="kt-copy">OpenAI-compatible endpoint:</p>
+      <code className="kt-code">{endpoint}</code>
+      <div className="kt-actions">
+        <button type="button" className="kt-btn" onClick={() => onCopy(endpoint)}>
           Copy endpoint
         </button>
       </div>
-      {inFlight > 0 && <p className="wc-copy wc-muted wc-num">{inFlight} request{inFlight === 1 ? '' : 's'} in flight</p>}
+      {inFlight > 0 && <p className="kt-copy kt-muted kt-num">{inFlight} request{inFlight === 1 ? '' : 's'} in flight</p>}
     </section>
   );
 }
@@ -355,18 +359,18 @@ interface TimelineProps {
 export function Timeline({ entries }: TimelineProps) {
   const rows = [...entries].reverse().slice(0, 14);
   return (
-    <section className="wc-panel wc-timeline" aria-label="Events">
-      <h2 className="wc-h2">Events</h2>
+    <section className="kt-panel kt-timeline" aria-label="Events">
+      <h2 className="kt-h2">Events</h2>
       {rows.length === 0 ? (
-        <p className="wc-copy wc-muted">No events yet. State changes and commands appear here.</p>
+        <p className="kt-copy kt-muted">No events yet. State changes and commands appear here.</p>
       ) : (
-        <ol className="wc-log">
+        <ol className="kt-log">
           {rows.map((e) => (
-            <li key={e.id} className={`wc-log__item wc-log__item--${e.kind}`}>
-              <time className="wc-log__time wc-num" dateTime={e.time}>
+            <li key={e.id} className={`kt-log__item kt-log__item--${e.kind}`}>
+              <time className="kt-log__time kt-num" dateTime={e.time}>
                 {formatTime(e.time)}
               </time>
-              <span className="wc-log__msg">{e.message}</span>
+              <span className="kt-log__msg">{e.message}</span>
             </li>
           ))}
         </ol>

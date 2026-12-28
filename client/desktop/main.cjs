@@ -47,7 +47,7 @@ function createWindow() {
     minWidth: 360,
     minHeight: 480,
     backgroundColor: '#111315',
-    title: 'Wolf Control',
+    title: 'Kytkin',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

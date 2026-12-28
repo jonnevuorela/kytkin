@@ -1,4 +1,4 @@
-const CACHE = 'wolf-control-shell';
+const CACHE = 'kytkin-shell';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {

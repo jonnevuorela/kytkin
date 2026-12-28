@@ -5,8 +5,8 @@ import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
 import './theme.css';
 
-export { WolfControlApp } from './App';
-export type { WolfControlAppProps } from './App';
+export { KytkinApp } from './App';
+export type { KytkinAppProps } from './App';
 export { ApiClient, ApiError } from './api';
 export type { SubscriptionHandlers } from './api';
 export { browserAdapter, copyTextFallback } from './platform';

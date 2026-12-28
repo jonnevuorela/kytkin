@@ -1,6 +1,6 @@
 {
-  "name": "Wolf Control",
-  "short_name": "Wolf Control",
+  "name": "Kytkin",
+  "short_name": "Kytkin",
   "description": "Control plane for a Linux gaming machine and homelab server.",
   "start_url": "/",
   "scope": "/",
