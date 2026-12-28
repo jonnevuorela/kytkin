@@ -1,7 +1,9 @@
 import asyncio
+import glob
 import json
 import os
 import re
+import ssl
 import subprocess
 import urllib.error
 import urllib.request
@@ -50,13 +52,49 @@ def _github_headers() -> dict[str, str]:
     return headers
 
 
+def _ssl_context() -> ssl.SSLContext:
+    """Use a concrete CA bundle even when Decky's embedded Python cannot see the system store."""
+    candidates: list[str] = []
+    for env_key in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"):
+        value = os.environ.get(env_key, "").strip()
+        if value:
+            candidates.append(value)
+    try:
+        import certifi  # type: ignore
+
+        candidates.append(certifi.where())
+    except Exception:
+        pass
+    candidates.extend(
+        [
+            "/etc/ssl/certs/ca-certificates.crt",
+            "/etc/ssl/cert.pem",
+            "/etc/ca-certificates/extracted/tls-ca-bundle.pem",
+            "/etc/pki/tls/certs/ca-bundle.crt",
+        ]
+    )
+    candidates.extend(sorted(glob.glob("/usr/lib/python*/site-packages/certifi/cacert.pem"), reverse=True))
+
+    seen: set[str] = set()
+    for path in candidates:
+        if not path or path in seen:
+            continue
+        seen.add(path)
+        try:
+            if os.path.isfile(path) and os.path.getsize(path) > 0:
+                return ssl.create_default_context(cafile=path)
+        except OSError:
+            continue
+    return ssl.create_default_context()
+
+
 def _find_update() -> dict[str, Any]:
     current = _plugin_version()
     repo = _update_repo()
     api = f"https://api.github.com/repos/{repo}/releases?per_page=50"
     req = urllib.request.Request(api, headers=_github_headers())
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with urllib.request.urlopen(req, timeout=10, context=_ssl_context()) as resp:
             releases = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as err:
         detail = err.read().decode("utf-8", "replace")[:200]
@@ -77,16 +115,21 @@ def _find_update() -> dict[str, Any]:
             continue
         version = match.group(1).lstrip("v")
         assets = rel.get("assets") if isinstance(rel.get("assets"), list) else []
+        expected = f"kytkin-decky-v{version}.zip"
         asset = next(
-            (
-                a
-                for a in assets
-                if isinstance(a, dict)
-                and str(a.get("name", "")).startswith("kytkin-decky-")
-                and str(a.get("name", "")).endswith(".zip")
-            ),
+            (a for a in assets if isinstance(a, dict) and str(a.get("name", "")) == expected),
             None,
         )
+        if asset is None:
+            asset = next(
+                (
+                    a
+                    for a in assets
+                    if isinstance(a, dict)
+                    and re.match(r"^kytkin-decky-v.+\.zip$", str(a.get("name", "")))
+                ),
+                None,
+            )
         candidates.append((_version_key(version), version, rel, asset))
 
     if not candidates:
@@ -127,7 +170,7 @@ def _download_update(url: str, filename: str) -> dict[str, Any]:
         target = os.path.join(download_dir, safe_name)
         tmp = target + ".part"
         req = urllib.request.Request(url, headers={"User-Agent": _github_headers()["User-Agent"]})
-        with urllib.request.urlopen(req, timeout=60) as resp, open(tmp, "wb") as fh:
+        with urllib.request.urlopen(req, timeout=60, context=_ssl_context()) as resp, open(tmp, "wb") as fh:
             while True:
                 chunk = resp.read(64 * 1024)
                 if not chunk:

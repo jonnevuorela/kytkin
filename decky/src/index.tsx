@@ -316,9 +316,11 @@ const STYLES = `
   --k-accent: #f0a24a;
   --k-accent-rgb: 240, 162, 74;
   box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
+  width: calc(100% - 4px);
+  max-width: calc(100% - 4px);
+  margin: 0 auto;
   overflow-x: hidden;
+  overflow-x: clip;
   padding: 4px 0 16px;
   color: var(--k-text);
   font-family: inherit;
