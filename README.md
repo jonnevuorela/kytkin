@@ -209,9 +209,12 @@ Wake-on-LAN until the volume is unlocked. On hardware with Secure Boot, TPM2
 and `systemd-cryptenroll`, enroll a TPM2 key with PCR 7 and tell the boot chain
 to use it (`tpm2-device=auto` in `/etc/crypttab` or `rd.luks.options`).
 `scripts/tpm-enroll.sh` lists the LUKS devices and performs the enrollment with
-`--apply`; it keeps the passphrase as fallback. Test a reboot before relying on
-unattended wake. A hashed passphrase cannot unlock LUKS; the choices are a TPM
-or keyfile, or entering the passphrase over a network unlock service.
+`--apply`; it keeps the passphrase as fallback. On Omarchy's busybox initramfs,
+run `sudo scripts/enable-tpm-unlock.sh` afterwards to add the cryptsetup TPM2
+token plugin and TSS libraries to the initramfs and rebuild the boot image.
+Test a reboot before relying on unattended wake. A hashed passphrase cannot
+unlock LUKS; the choices are a TPM or keyfile, or entering the passphrase over
+a network unlock service.
 
 ### Releases
 
