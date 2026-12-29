@@ -67,17 +67,18 @@ function storeConfig(cfg: ClientConfig): void {
 }
 
 function formatTime(iso?: string): string {
-  if (!iso) return '—';
+  if (!iso) return '--';
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return '--';
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 }
 
-function formatDateTime(iso?: string): string {
-  if (!iso) return '—';
+function formatLogTime(iso?: string): string {
+  if (!iso) return '--';
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  if (Number.isNaN(d.getTime())) return '--';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
 function newServiceTemplate(): string {
@@ -325,7 +326,7 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
 
       {connection === 'offline' && (
         <div className="kt-banner kt-banner--offline" role="status">
-          Hub unreachable — retrying. Showing the last known state.
+          Hub unreachable. Retrying. Showing the last known state.
         </div>
       )}
 
@@ -440,11 +441,11 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
               {timeline.length === 0 ? (
                 <p className="kt-copy kt-muted">No events yet.</p>
               ) : (
-                <ol className="kt-timeline">
+                <ol className="kt-log">
                   {[...timeline].reverse().slice(0, 20).map((entry) => (
-                    <li key={entry.id} className={`kt-timeline__item kt-timeline__item--${entry.kind}`}>
-                      <span className="kt-timeline__time">{formatDateTime(entry.time)}</span>
-                      <span className="kt-timeline__msg">{entry.message}</span>
+                    <li key={entry.id} className={`kt-log__item kt-log__item--${entry.kind}`}>
+                      <span className="kt-log__time">{formatLogTime(entry.time)}</span>
+                      <span className="kt-log__msg">{entry.message}</span>
                     </li>
                   ))}
                 </ol>

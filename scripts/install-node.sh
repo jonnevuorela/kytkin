@@ -141,11 +141,11 @@ if [ -t 0 ]; then
 fi
 HUB_URL=${HUB_URL%/}
 if is_placeholder_url "$HUB_URL"; then
-  fail "KYTKIN_HUB_URL contains a <...> placeholder or example value; copy the ready command printed at the end of install-hub.sh"
+  fail "KYTKIN_HUB_URL contains a <...> placeholder or example value. Copy the ready command printed at the end of install-hub.sh"
 fi
 printf '%s' "$HUB_URL" | grep -Eq '^https?://[^[:space:]]+$' || fail "KYTKIN_HUB_URL must be an http:// or https:// URL (use --hub-url or edit /etc/kytkin/node.env with sudoedit)"
 if is_placeholder_token "$TOKEN"; then
-  fail "KYTKIN_TOKEN is missing or contains a <...> placeholder; copy the ready command printed at the end of install-hub.sh"
+  fail "KYTKIN_TOKEN is missing or contains a <...> placeholder. Copy the ready command printed at the end of install-hub.sh"
 fi
 [ "${#TOKEN}" -ge 16 ] || fail "KYTKIN_TOKEN is too short"
 
@@ -327,12 +327,12 @@ if [ -n "$MAC" ]; then
   echo "  KYTKIN_NODE_MAC=$MAC"
   echo "(The Hub also learns the MAC automatically on the Node's first check-in.)"
 else
-  echo "Node MAC: could not detect; set KYTKIN_NODE_MAC manually on the Hub."
+  echo "Node MAC: could not detect. Set KYTKIN_NODE_MAC manually on the Hub."
 fi
 if [ "$NO_START" -eq 0 ]; then
   echo
   echo "Service: kytkin-node is enabled and running"
 else
   echo
-  echo "Service installed but not started (--no-start); run: sudo systemctl enable --now kytkin-node"
+  echo "Service installed but not started (--no-start). Run: sudo systemctl enable --now kytkin-node"
 fi

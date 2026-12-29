@@ -16,7 +16,7 @@ make build
 JavaScript workspace dependencies with `pnpm install --frozen-lockfile`.
 Binaries are written to `bin/kytkin-hub` and `bin/kytkin-node`, and the web
 panel to `client/web/dist`. If pnpm is unavailable, `make build-go` builds only
-the Go binaries; build the web panel on another machine with `make build-web`
+the Go binaries. Build the web panel on another machine with `make build-web`
 and pass its directory to `install-hub.sh --web-dir DIR`.
 
 ## 2. Install the Hub
@@ -31,7 +31,7 @@ sudo scripts/install-hub.sh --listen-addr 0.0.0.0:8788
 back on failure. It generates a random access token, writes
 `/etc/kytkin/hub.env`, enables and starts `kytkin-hub`, and prints the token for
 copying to the Node and clients. The default listen address is
-`127.0.0.1:8788`; choose a LAN address such as `0.0.0.0:8788` or a Tailscale
+`127.0.0.1:8788`. Choose a LAN address such as `0.0.0.0:8788` or a Tailscale
 address (`tailscale ip -4`) if other machines connect directly. Use `sudoedit
 /etc/kytkin/hub.env` for manual edits.
 
@@ -76,7 +76,7 @@ and set the Environment values:
 
 | Value | Purpose |
 | --- | --- |
-| `WOLF_STEAM_LIBRARY` | Host Steam directory containing `steamapps`; defaults to `~/.steam/steam` (resolved by the host hook, fallback `~/.local/share/Steam`) |
+| `WOLF_STEAM_LIBRARY` | Host Steam directory containing `steamapps`. It defaults to `~/.steam/steam`, resolved by the host hook with a `~/.local/share/Steam` fallback |
 | `WOLF_RENDER_NODE` | GPU render node, usually `/dev/dri/renderD128` |
 | `WOLF_IMAGE_TAG` | Wolf image tag, e.g. `stable` |
 | `KYTKIN_WOLF_HOSTNAME_PREFIX` | Container hostname prefix, default `kytkin` |
@@ -86,7 +86,7 @@ Press **Start**. The Node runs `services/stream/host/install`, which installs
 udev rules, the Sway config and a Wolf app entry for each host launcher it
 finds (Steam, Lutris and Heroic). Each app gets a stable hostname such as
 `kytkin-steam`, so Steam Link keeps its pairing between sessions. Host game
-libraries and Proton runtimes are mounted into the session; the desktop may
+libraries and Proton runtimes are mounted into the session. The desktop may
 stay running while streaming.
 
 Pair Moonlight once in desktop mode:
@@ -109,12 +109,31 @@ served directly on the host port you configure.
 
 - **Store**: packages under `services/` in the Kytkin repository. Adding one is
   a pull request that adds a directory and keeps `docker compose config`
-  valid. Install from the Store; it arrives disabled.
+  valid. Install from the Store. It arrives disabled.
 - **Visual editor**: **Services → New service** creates a custom Compose
-  service. The editor builds the Compose file from forms; it is not a text
+  service. The editor builds the Compose file from forms. It is not a text
   editor. Saves are validated and the previous files are kept as `.bak`.
 - **Host hooks**: if a service needs host integration beyond Compose, the
   package includes `host/install` (and optionally `host/activity`).
 
 See [service-development.md](service-development.md) for the package format and
 [networking.md](networking.md) for network options.
+
+## 8. Uninstall
+
+On the managed machine:
+
+```sh
+sudo scripts/uninstall-node.sh
+```
+
+On the Hub server:
+
+```sh
+sudo scripts/uninstall-hub.sh
+```
+
+The Node script stops installed Compose projects and removes the Node unit,
+binary, catalog, config, state, udev rules and `/etc/wolf`. The Hub script
+removes the Hub unit, binary, web panel, catalog, config, state and service
+user.

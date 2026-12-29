@@ -6,8 +6,8 @@ export function Docs() {
         <p className="kt-copy">
           Kytkin is a lightweight power and service controller for a LAN machine. The <strong>Hub</strong> is the web
           API and dashboard. One <strong>Node</strong> runs on the managed machine, reports its state and executes
-          power and Docker Compose commands. Services are ordinary Compose projects; Kytkin adds metadata,
-          monitoring, host hooks and sleep inhibition around them.
+          power and Docker Compose commands. Services are ordinary Compose projects. Kytkin adds metadata, monitoring,
+          host hooks and sleep inhibition around them.
         </p>
       </section>
 
@@ -16,12 +16,12 @@ export function Docs() {
         <ul className="kt-docs__list">
           <li>
             <strong>Wake</strong> sends a Wake-on-LAN packet from the Hub. The Node reports its primary MAC on
-            check-in and the Hub stores it; <code>KYTKIN_NODE_MAC</code> on the Hub overrides it, and
+            check-in and the Hub stores it. <code>KYTKIN_NODE_MAC</code> on the Hub overrides it and
             <code>KYTKIN_WOL_TARGET</code> sets the broadcast target.
           </li>
           <li>
             <strong>Sleep, Restart and Power off</strong> are sent to the Node as commands. On Omarchy the Node uses
-            <code>omarchy-system</code> in the active desktop session; elsewhere it falls back to
+            <code>omarchy-system</code> in the active desktop session. Elsewhere it falls back to
             <code>systemctl</code>. Explicit command overrides are available in <code>node.env</code>.
           </li>
           <li>
@@ -42,7 +42,7 @@ export function Docs() {
           The Store lists the service packages bundled with Kytkin. Installing a Store entry copies it to
           <code>/etc/kytkin/services/&lt;name&gt;</code> in the disabled state. New Store entries are added by
           forking the Kytkin repository, adding a service package under <code>services/</code> and opening a pull
-          request. Secrets and machine-specific paths never belong in a service package; put them in the visual
+          request. Secrets and machine-specific paths never belong in a service package. Put them in the visual
           editor or <code>.env</code> on the Node.
         </p>
       </section>
@@ -53,7 +53,7 @@ export function Docs() {
           The service editor is a form-based Compose builder. Choose a service and edit its image, restart policy,
           ports, volumes, devices, environment and command without typing YAML. The <strong>Environment</strong>
           tab edits the adjacent <code>.env</code> file used for Compose variable substitution. Every save is
-          validated with <code>docker compose config</code> before it replaces the current files; a failed
+          validated with <code>docker compose config</code> before it replaces the current files. A failed
           validation leaves the old files untouched and the previous version is kept as a <code>.bak</code> copy.
         </p>
         <p className="kt-copy">
@@ -68,8 +68,8 @@ export function Docs() {
         <p className="kt-copy">
           While an enabled service is active, the Node holds a logind sleep/idle inhibitor and asks the desktop
           session for a ScreenSaver inhibitor. On Omarchy this keeps the idle/lock cycle and suspend away while a
-          stream is active. The <strong>Overview</strong> tab shows why Kytkin is keeping the machine awake.
-          The policy comes from <code>x-kytkin.inhibit</code>:
+          stream is active. The <strong>Overview</strong> tab shows why Kytkin is keeping the machine awake. The
+          policy comes from <code>x-kytkin.inhibit</code>.
         </p>
         <ul className="kt-docs__list">
           <li>
@@ -119,14 +119,14 @@ services:
       - "\${APP_PORT:-8080}:8080"`}</pre>
         <p className="kt-copy">
           Host hooks run as root with the service directory as their working directory and the values from
-          <code>.env</code> in their environment. <code>host/install</code> must be idempotent: Kytkin runs it
+          <code>.env</code> in their environment. <code>host/install</code> must be idempotent. Kytkin runs it
           before start, restart and save. A hook failure is reported on the service card. Keep hooks limited to
           what Compose cannot do, such as udev rules or generating a config file.
         </p>
         <p className="kt-copy">
           To add a service to the Store, fork the Kytkin repository, add the directory under <code>services/</code>,
           make sure <code>docker compose config</code> succeeds and open a pull request. There is no remote
-          registry URL install; the official Store is the reviewed <code>services/</code> tree shipped with a
+          registry URL install. The official Store is the reviewed <code>services/</code> tree shipped with a
           Kytkin release.
         </p>
       </section>
@@ -136,7 +136,7 @@ services:
         <p className="kt-copy">
           Kytkin does not require Tailscale or any overlay network. The Node connects outbound to a configurable
           Hub URL, so only the Hub needs to be reachable from clients. A typical setup is LAN HTTP or HTTPS behind
-          a reverse proxy; WireGuard, Tailscale and other private networks work the same way. Keep the Hub off the
+          a reverse proxy. WireGuard, Tailscale and other private networks work the same way. Keep the Hub off the
           public internet unless it is behind TLS and access control, and protect the bearer token.
         </p>
         <p className="kt-copy">

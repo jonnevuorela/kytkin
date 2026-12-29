@@ -138,13 +138,13 @@ if [ -z "$LISTEN_ADDR" ]; then
   fi
 fi
 if is_placeholder_url "$LISTEN_ADDR"; then
-  fail "listen address contains a placeholder ($LISTEN_ADDR); use a real address:port such as 127.0.0.1:8788 or \$(tailscale ip -4):8788"
+  fail "listen address contains a placeholder ($LISTEN_ADDR). Use a real address:port such as 127.0.0.1:8788 or \$(tailscale ip -4):8788"
 fi
 printf '%s' "$LISTEN_ADDR" | grep -Eq '^[^:[:space:]]+:[0-9]+$' || fail "listen address must be host:port, got: $LISTEN_ADDR"
 
 TOKEN_SOURCE=existing
 if [ -n "$TOKEN" ]; then
-  is_placeholder_token "$TOKEN" && fail "--token is a placeholder; use the generated token or copy the full command from the Hub output"
+  is_placeholder_token "$TOKEN" && fail "--token is a placeholder. Use the generated token or copy the full command from the Hub output"
   [ "${#TOKEN}" -ge 16 ] || fail "--token must be at least 16 characters"
   TOKEN_SOURCE=argument
 elif [ -n "$existing_token" ] && ! is_placeholder_token "$existing_token"; then
@@ -355,7 +355,7 @@ echo
 echo "Hub listen address: $LISTEN_ADDR"
 echo "Hub URL: $HUB_URL"
 if [ "$TOKEN_SOURCE" = existing ]; then
-  echo "Access token (unchanged; copy to Node and clients):"
+  echo "Access token (unchanged, copy to Node and clients):"
 else
   echo "Access token (copy to Node and clients):"
 fi
@@ -365,7 +365,7 @@ echo
 if [ "$NO_START" -eq 0 ]; then
   echo "Service: kytkin-hub is enabled and running"
 else
-  echo "Service installed but not started (--no-start); run: sudo systemctl enable --now kytkin-hub"
+  echo "Service installed but not started (--no-start). Run: sudo systemctl enable --now kytkin-hub"
 fi
 case "$LISTEN_ADDR" in
   127.0.0.1:*|localhost:*)
@@ -375,7 +375,7 @@ case "$LISTEN_ADDR" in
     ;;
   0.0.0.0:*|:::*|"[::]":*)
     echo
-    echo "Listening on all interfaces; the Node URL above uses this machine's primary address."
+    echo "Listening on all interfaces. The Node URL above uses this machine's primary address."
     echo "If the Node reaches the Hub through Tailscale or another interface, pass that address instead."
     ;;
 esac

@@ -2,7 +2,7 @@
 
 A Kytkin service is a directory containing a Docker Compose file and optional
 host integration scripts. Kytkin adds metadata, monitoring and sleep inhibition
-on top of Compose; Compose itself remains the runtime format.
+on top of Compose. Compose itself remains the runtime format.
 
 ## Package layout
 
@@ -53,15 +53,15 @@ Metadata fields:
 | Field | Meaning |
 | --- | --- |
 | `title`, `description`, `icon`, `version` | Shown on Store and service cards |
-| `inputs` | Configurable values shown in metadata; defaults also belong in `.env.defaults` |
+| `inputs` | Configurable values shown in metadata. Defaults also belong in `.env.defaults` |
 | `requires` | Host prerequisites such as `command:docker` or `device:/dev/dri` |
 | `inhibit` | `while-running` (default), `activity`, or `false` |
-| `inhibitCheck` | Path relative to the package for the `activity` check; defaults to `host/activity` |
+| `inhibitCheck` | Path relative to the package for the `activity` check. Defaults to `host/activity` |
 | `endpoints` | Links shown on the service card |
 
 Pin meaningful image tags where practical and avoid host-specific absolute
 paths in the package. Put machine paths, ports and secrets in `.env` on the
-Node. The web editor edits `compose.yaml` and `.env` as structured forms; fields
+Node. The web editor edits `compose.yaml` and `.env` as structured forms. Fields
 it does not expose are preserved.
 
 ## Host hooks
@@ -74,7 +74,7 @@ Those belong in `host/`:
   before auto-start after a reboot. It must be idempotent and fast enough for a
   service start. Values from `.env` are added to its environment, together with
   `KYTKIN_SERVICE_NAME` and `KYTKIN_SERVICE_DIR`.
-- `host/uninstall` runs during uninstall for cleanup; failures are ignored.
+- `host/uninstall` runs during uninstall for cleanup. Failures are ignored.
 - `host/activity` is used by `inhibit: activity`. It exits 0 while the service
   is actively doing work. `stream` uses this to detect an active Wolf session
   container instead of treating the always-on Wolf server as active.
@@ -89,10 +89,10 @@ no remote URL install and no marketplace service.
 
 To add a package to the Store, open a pull request that:
 
-1. adds `services/<name>/` with `compose.yaml` and optional files;
-2. uses lowercase letters, digits, `-` or `_` for the name and service keys;
-3. passes `docker compose config` with default values;
-4. contains no secrets, tokens, personal paths or hostnames;
+1. adds `services/<name>/` with `compose.yaml` and optional files.
+2. uses lowercase letters, digits, `-` or `_` for the name and service keys.
+3. passes `docker compose config` with default values.
+4. contains no secrets, tokens, personal paths or hostnames.
 5. keeps host hooks small, readable and idempotent.
 
 CI validates Compose parsing and metadata. Reviewers check host hooks because

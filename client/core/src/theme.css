@@ -1051,3 +1051,104 @@
   .kt-editor__row--env { flex-wrap: wrap; }
   .kt-editor__row--env .kt-input:first-child { flex: 1 1 100%; }
 }
+
+/* Flatter editorial layout ------------------------------------------------- */
+
+.kt-grid { gap: 32px; }
+.kt-col { gap: 24px; }
+
+.kt-panel {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  gap: 10px;
+}
+.kt-col > .kt-panel,
+.kt-stack > .kt-panel,
+.kt-docs .kt-panel {
+  border-top: 1px solid var(--kt-border);
+  padding-top: 18px;
+}
+.kt-col > .kt-panel:first-child,
+.kt-stack > .kt-panel:first-child,
+.kt-docs .kt-panel:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.kt-setup .kt-panel {
+  background: var(--kt-panel);
+  border: 1px solid var(--kt-border);
+  border-radius: 6px;
+  padding: 24px;
+}
+.kt-editor.kt-panel { border-top: 0; padding-top: 0; }
+
+.kt-tabs { gap: 20px; padding-bottom: 0; }
+.kt-tabs__btn {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 8px 0;
+  background: transparent;
+}
+.kt-tabs__btn.is-active {
+  background: transparent;
+  border-color: transparent;
+  border-bottom-color: var(--kt-amber);
+}
+
+.kt-cards { display: flex; flex-direction: column; gap: 0; }
+.kt-service.kt-panel {
+  border-top: 1px solid var(--kt-border);
+  border-radius: 0;
+  padding: 16px 0;
+  gap: 8px;
+}
+.kt-service.kt-panel:first-child { border-top: 0; padding-top: 0; }
+.kt-service__icon {
+  width: 28px;
+  height: 28px;
+  flex-basis: 28px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--kt-text-secondary);
+}
+.kt-state {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  font-size: 11px;
+}
+
+.kt-docs { gap: 0; }
+.kt-docs .kt-panel { padding-bottom: 18px; }
+.kt-docs__code {
+  border: 0;
+  border-left: 2px solid var(--kt-border);
+  border-radius: 0;
+  background: transparent;
+  padding: 8px 0 8px 14px;
+}
+
+.kt-log { max-height: 440px; overflow-y: auto; }
+.kt-log__item {
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 14px;
+  padding: 9px 0;
+  align-items: baseline;
+}
+.kt-log__time {
+  font-family: var(--kt-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.kt-log__msg { font-size: 13px; line-height: 1.45; }
+.kt-log__item--power .kt-log__msg { color: var(--kt-text); }
+
+@media (max-width: 720px) {
+  .kt-grid { gap: 20px; }
+  .kt-log__item { grid-template-columns: 104px minmax(0, 1fr); gap: 10px; }
+}
