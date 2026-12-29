@@ -29,6 +29,8 @@ EPIC_STARTUP = EPIC_DIR / "startup-app.sh"
 EPIC_NM_CONF = EPIC_DIR / "nm-connectivity.conf"
 EPIC_NM_INIT = EPIC_DIR / "nm-connectivity-init.sh"
 STEAM_HOME = Path(os.environ.get("KYTKIN_WOLF_STEAM_HOME", "/etc/wolf/steam-home"))
+LUTRIS_DIR = Path(os.environ.get("KYTKIN_WOLF_LUTRIS_DIR", "/etc/wolf/lutris"))
+HEROIC_DIR = Path(os.environ.get("KYTKIN_WOLF_HEROIC_DIR", "/etc/wolf/heroic"))
 SWAY_CONFIG = Path(os.environ.get("KYTKIN_WOLF_SWAY_CONFIG", "/etc/wolf/sway-steam.conf"))
 SWAY_WATCH = Path(os.environ.get("KYTKIN_WOLF_SWAY_WATCH", "/etc/wolf/kytkin-sway-watch.py"))
 ICON_DIR = Path(os.environ.get("KYTKIN_WOLF_ICON_DIR", "/etc/wolf/icons"))
@@ -115,6 +117,16 @@ def add_games_mounts(mounts: list[str], home: Path) -> None:
     host_path = str(games)
     if host_path != "/home/retro/Games":
         add_mount(mounts, games, host_path)
+
+
+def add_home_parents(mounts: list[str], state_dir: Path, uid: int, gid: int) -> None:
+    mapping = (
+        ("home-config", "/home/retro/.config"),
+        ("home-cache", "/home/retro/.cache"),
+        ("home-local", "/home/retro/.local"),
+    )
+    for name, target in mapping:
+        add_mount(mounts, ensure_host_dir(state_dir / name, uid, gid), target)
 
 
 def add_sway_mounts(mounts: list[str]) -> None:
@@ -300,20 +312,20 @@ def steam_app(env: dict[str, str], home: Path, prefix: str, env_file: str | None
 def lutris_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
     if not (shutil.which("lutris") or (home / ".local/share/lutris").is_dir()):
         return None
+    uid, gid = host_uid_gid(home)
     mounts: list[str] = []
+    add_home_parents(mounts, LUTRIS_DIR, uid, gid)
     mapping = [
-        (home / ".local/share/lutris", "/home/retro/.local/share/lutris", True),
-        (home / ".config/lutris", "/home/retro/.config/lutris", True),
-        (home / ".cache/lutris", "/home/retro/.cache/lutris", True),
-        (home / ".local/share/umu", "/home/retro/.local/share/umu", True),
-        (home / ".local/share/Steam", str(home / ".local/share/Steam"), False),
+        (home / ".local/share/lutris", "/home/retro/.local/share/lutris"),
+        (home / ".config/lutris", "/home/retro/.config/lutris"),
+        (home / ".cache/lutris", "/home/retro/.cache/lutris"),
+        (home / ".local/share/umu", "/home/retro/.local/share/umu"),
     ]
-    for src, dst, require_dir in mapping:
-        if require_dir and not src.is_dir():
-            continue
-        if not require_dir and not src.exists():
-            continue
-        add_mount(mounts, src, dst)
+    for src, dst in mapping:
+        add_mount(mounts, ensure_host_dir(src, uid, gid), dst)
+    steam_library = home / ".local/share/Steam"
+    if steam_library.exists():
+        add_mount(mounts, steam_library, str(steam_library))
     add_games_mounts(mounts, home)
     add_sway_mounts(mounts)
     hostname = sanitize_hostname(f"{prefix}-lutris")
@@ -341,16 +353,10 @@ def lutris_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
 def heroic_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
     if not (shutil.which("heroic") or (home / ".config/heroic").is_dir()):
         return None
+    uid, gid = host_uid_gid(home)
     mounts: list[str] = []
-    mapping = [
-        (home / ".config/heroic", "/home/retro/.config/heroic", True),
-    ]
-    for src, dst, require_dir in mapping:
-        if require_dir and not src.is_dir():
-            continue
-        if not require_dir and not src.exists():
-            continue
-        add_mount(mounts, src, dst)
+    add_home_parents(mounts, HEROIC_DIR, uid, gid)
+    add_mount(mounts, ensure_host_dir(home / ".config/heroic", uid, gid), "/home/retro/.config/heroic")
     add_games_mounts(mounts, home)
     add_sway_mounts(mounts)
     hostname = sanitize_hostname(f"{prefix}-heroic")
@@ -388,10 +394,9 @@ def epic_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
     if EPIC_NM_INIT.is_file():
         add_mount(mounts, EPIC_NM_INIT, "/etc/cont-init.d/zz-kytkin-connectivity.sh", "ro")
     uid, gid = host_uid_gid(home)
-    # Provide writable parent dirs for .config and .cache so Docker does not
-    # create root-owned parents that block Sway or the launcher.
-    add_mount(mounts, ensure_host_dir(EPIC_DIR / "home-config", uid, gid), "/home/retro/.config")
-    add_mount(mounts, ensure_host_dir(EPIC_DIR / "home-cache", uid, gid), "/home/retro/.cache")
+    # Provide writable parent dirs so Docker does not create root-owned
+    # parents that block Sway or the launcher.
+    add_home_parents(mounts, EPIC_DIR, uid, gid)
     mapping = [
         (home / ".local/share/com.epicgames.eglv2", "/home/retro/.local/share/com.epicgames.eglv2"),
         (home / ".config/com.epicgames.eglv2", "/home/retro/.config/com.epicgames.eglv2"),
