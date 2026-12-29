@@ -18,6 +18,10 @@ if command -v udevadm >/dev/null 2>&1; then
 fi
 install -m 0644 "$FILES/sway-steam.conf" /etc/wolf/sway-steam.conf
 install -m 0755 "$FILES/kytkin-sway-watch.py" /etc/wolf/kytkin-sway-watch.py
+install -m 0755 "$FILES/kytkin-gamepad-bridge.py" /etc/wolf/kytkin-gamepad-bridge.py
+install -d -m 0755 /etc/wolf/lutris /etc/wolf/heroic
+install -m 0755 "$FILES/lutris-startup.sh" /etc/wolf/lutris/startup-app.sh
+install -m 0755 "$FILES/heroic-startup.sh" /etc/wolf/heroic/startup-app.sh
 install -d -m 0755 /etc/wolf/icons
 for icon in "$FILES"/icons/*.png; do
   [ -f "$icon" ] || continue

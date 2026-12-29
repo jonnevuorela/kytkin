@@ -3,7 +3,7 @@ x-kytkin:
   title: Stream
   description: Moonlight game streaming with Wolf and host game libraries
   icon: icon.svg
-  version: 0.1.6
+  version: 0.1.8
   inhibit: activity
   inhibitCheck: host/activity
   inputs:

@@ -33,6 +33,7 @@ LUTRIS_DIR = Path(os.environ.get("KYTKIN_WOLF_LUTRIS_DIR", "/etc/wolf/lutris"))
 HEROIC_DIR = Path(os.environ.get("KYTKIN_WOLF_HEROIC_DIR", "/etc/wolf/heroic"))
 SWAY_CONFIG = Path(os.environ.get("KYTKIN_WOLF_SWAY_CONFIG", "/etc/wolf/sway-steam.conf"))
 SWAY_WATCH = Path(os.environ.get("KYTKIN_WOLF_SWAY_WATCH", "/etc/wolf/kytkin-sway-watch.py"))
+GAMEPAD_BRIDGE = Path(os.environ.get("KYTKIN_WOLF_GAMEPAD_BRIDGE", "/etc/wolf/kytkin-gamepad-bridge.py"))
 ICON_DIR = Path(os.environ.get("KYTKIN_WOLF_ICON_DIR", "/etc/wolf/icons"))
 DEFAULT_EPIC_IMAGE = "ghcr.io/games-on-whales/steam:fedora"
 BEGIN = "# kytkin-apps-begin (managed by Kytkin stream service)"
@@ -127,6 +128,7 @@ def add_home_parents(mounts: list[str], state_dir: Path, uid: int, gid: int) -> 
     )
     for name, target in mapping:
         add_mount(mounts, ensure_host_dir(state_dir / name, uid, gid), target)
+    ensure_host_dir(state_dir / "home-local" / "share", uid, gid)
 
 
 def add_sway_mounts(mounts: list[str]) -> None:
@@ -134,6 +136,8 @@ def add_sway_mounts(mounts: list[str]) -> None:
         add_mount(mounts, SWAY_CONFIG, "/cfg/sway/config", "ro")
     if SWAY_WATCH.is_file():
         add_mount(mounts, SWAY_WATCH, "/usr/local/bin/kytkin-sway-watch", "ro")
+    if GAMEPAD_BRIDGE.is_file():
+        add_mount(mounts, GAMEPAD_BRIDGE, "/usr/local/bin/kytkin-gamepad-bridge", "ro")
 
 
 def icon_for(filename: str, fallback: str | None = None) -> str | None:
@@ -314,6 +318,9 @@ def lutris_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
         return None
     uid, gid = host_uid_gid(home)
     mounts: list[str] = []
+    lutris_startup = LUTRIS_DIR / "startup-app.sh"
+    if lutris_startup.is_file():
+        add_mount(mounts, lutris_startup, "/opt/gow/startup-app.sh", "ro")
     add_home_parents(mounts, LUTRIS_DIR, uid, gid)
     lutris_python = LUTRIS_DIR / "python"
     if lutris_python.is_dir():
@@ -344,6 +351,9 @@ def lutris_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
         "env": [
             "RUN_SWAY=true",
             "PYTHONPATH=/opt/kytkin/lutris-python",
+            "KYTKIN_GAMEPAD_BRIDGE=lutris",
+            "GDK_BACKEND=x11",
+            "ELECTRON_OZONE_PLATFORM_HINT=x11",
             "GOW_REQUIRED_DEVICES=/dev/input/* /dev/dri/* /dev/nvidia*",
         ],
         "base": base_json(
@@ -359,6 +369,9 @@ def heroic_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
         return None
     uid, gid = host_uid_gid(home)
     mounts: list[str] = []
+    heroic_startup = HEROIC_DIR / "startup-app.sh"
+    if heroic_startup.is_file():
+        add_mount(mounts, heroic_startup, "/opt/gow/startup-app.sh", "ro")
     add_home_parents(mounts, HEROIC_DIR, uid, gid)
     add_mount(mounts, ensure_host_dir(home / ".config/heroic", uid, gid), "/home/retro/.config/heroic")
     add_games_mounts(mounts, home)
@@ -375,6 +388,9 @@ def heroic_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
         "devices": [],
         "env": [
             "RUN_SWAY=true",
+            "KYTKIN_GAMEPAD_BRIDGE=1",
+            "GDK_BACKEND=x11",
+            "ELECTRON_OZONE_PLATFORM_HINT=x11",
             "GOW_REQUIRED_DEVICES=/dev/input/* /dev/dri/* /dev/nvidia*",
         ],
         "base": base_json(
@@ -426,6 +442,8 @@ def epic_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
         "env": [
             "RUN_SWAY=true",
             "APPIMAGE_EXTRACT_AND_RUN=1",
+            "KYTKIN_GAMEPAD_BRIDGE=1",
+            "GDK_BACKEND=x11",
             "GOW_REQUIRED_DEVICES=/dev/uinput /dev/input/* /dev/dri/* /dev/nvidia*",
         ],
         "base": base_json(
