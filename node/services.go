@@ -428,6 +428,10 @@ func (n *Node) startService(name string) (string, error) {
 	}
 	n.hookRan[name] = true
 	n.setEnabled(name, true)
+	cleanup := n.cleanupWolfApps(name)
+	if cleanup != "" {
+		hookOut += cleanup + "\n"
+	}
 	upOut, err := n.composeUp(name, false)
 	if err != nil {
 		n.setServiceError(name, err.Error())
@@ -437,9 +441,23 @@ func (n *Node) startService(name string) (string, error) {
 	return hookOut + upOut, nil
 }
 
+func (n *Node) cleanupWolfApps(name string) string {
+	if name != "stream" {
+		return ""
+	}
+	out, err := n.killWolfApps(context.Background())
+	if err != nil {
+		return "cleanup Wolf apps failed: " + err.Error()
+	}
+	return out
+}
+
 func (n *Node) stopService(name string) (string, error) {
 	n.setEnabled(name, false)
 	out, err := n.composeDown(name)
+	if cleanup := n.cleanupWolfApps(name); cleanup != "" {
+		out += "\n" + cleanup
+	}
 	if err != nil {
 		n.setServiceError(name, err.Error())
 		return out, err
@@ -464,6 +482,10 @@ func (n *Node) restartService(name string) (string, error) {
 	}
 	n.hookRan[name] = true
 	n.setEnabled(name, true)
+	cleanup := n.cleanupWolfApps(name)
+	if cleanup != "" {
+		hookOut += cleanup + "\n"
+	}
 	upOut, err := n.composeUp(name, true)
 	if err != nil {
 		n.setServiceError(name, err.Error())
@@ -479,6 +501,7 @@ func (n *Node) uninstallService(name string) (string, error) {
 		return "", fmt.Errorf("service %q is not installed", name)
 	}
 	_, _ = n.runHook(name, "uninstall")
+	_ = n.cleanupWolfApps(name)
 	_, _ = n.composeDown(name)
 	n.setEnabled(name, false)
 	n.setServiceError(name, "")

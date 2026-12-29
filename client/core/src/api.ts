@@ -1,4 +1,5 @@
 import type {
+  ActionResponse,
   CatalogEntry,
   ClientConfig,
   ConnectionState,
@@ -102,6 +103,18 @@ export class ApiClient {
 
   serviceAction(name: string, action: 'start' | 'stop' | 'restart'): Promise<Status> {
     return this.request<Status>('POST', `/api/v1/services/${encodeURIComponent(name)}/${action}`);
+  }
+
+  epicLoginLink(name: string): Promise<{ url: string }> {
+    return this.request<{ url: string }>('POST', `/api/v1/services/${encodeURIComponent(name)}/epic-login/link`);
+  }
+
+  epicLoginComplete(name: string, url: string): Promise<ActionResponse> {
+    return this.request<ActionResponse>('POST', `/api/v1/services/${encodeURIComponent(name)}/epic-login/complete`, { url });
+  }
+
+  killWolfApps(name: string): Promise<ActionResponse> {
+    return this.request<ActionResponse>('POST', `/api/v1/services/${encodeURIComponent(name)}/kill-apps`);
   }
 
   installService(name: string): Promise<Status> {

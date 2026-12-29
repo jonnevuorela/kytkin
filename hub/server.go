@@ -255,6 +255,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("PUT /api/v1/services/{name}", s.auth(http.HandlerFunc(s.handleSaveService)))
 	mux.Handle("DELETE /api/v1/services/{name}", s.auth(http.HandlerFunc(s.handleUninstallService)))
 	mux.Handle("POST /api/v1/services/{name}/{action}", s.auth(http.HandlerFunc(s.handleServiceAction)))
+	mux.Handle("POST /api/v1/services/{name}/epic-login/link", s.auth(http.HandlerFunc(s.handleEpicLoginLink)))
+	mux.Handle("POST /api/v1/services/{name}/epic-login/complete", s.auth(http.HandlerFunc(s.handleEpicLoginComplete)))
+	mux.Handle("POST /api/v1/services/{name}/kill-apps", s.auth(http.HandlerFunc(s.handleKillWolfApps)))
 	mux.Handle("POST /api/v1/store/{name}/install", s.auth(http.HandlerFunc(s.handleInstallService)))
 	mux.Handle("POST /internal/node/checkin", s.auth(http.HandlerFunc(s.handleCheckin)))
 	if s.cfg.WebDir != "" {
@@ -653,6 +656,10 @@ func (s *Server) acceptReport(rep protocol.NodeReport) []protocol.Command {
 			s.addEventLocked("error", msg)
 		} else if p.cmd.Type == "power" {
 			s.addEventLocked("power", fmt.Sprintf("Power action %s accepted by Node", p.cmd.Name))
+		} else if p.cmd.Type == "epic-login-complete" {
+			s.addEventLocked("service", "Epic login completed")
+		} else if p.cmd.Type == "kill-wolf-apps" && strings.TrimSpace(res.Output) != "" {
+			s.addEventLocked("service", strings.TrimSpace(res.Output))
 		}
 		select {
 		case p.result <- res:
@@ -721,7 +728,16 @@ func (s *Server) dispatchCommand(cmd protocol.Command, wait time.Duration) (prot
 		return protocol.CommandResult{}, errors.New("node is offline")
 	}
 	p := s.queueLocked(cmd, true)
-	s.addEventLocked("service", fmt.Sprintf("%s %s", cmd.Type, cmd.Name))
+	label := cmd.Type
+	switch cmd.Type {
+	case "epic-login-link":
+		label = "Epic login link"
+	case "epic-login-complete":
+		label = "Epic login"
+	case "kill-wolf-apps":
+		label = "Kill Wolf apps"
+	}
+	s.addEventLocked("service", fmt.Sprintf("%s %s", label, cmd.Name))
 	id := p.cmd.ID
 	s.mu.Unlock()
 	defer func() {
@@ -753,6 +769,53 @@ func (s *Server) handleServiceAction(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.dispatchCommand(protocol.Command{Type: action, Name: name}, 20*time.Second)
 	s.finishCommand(w, res, err)
+}
+
+func (s *Server) handleEpicLoginLink(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if !servicespec.ValidateName(name) {
+		writeError(w, http.StatusBadRequest, "invalid_name", "invalid service name")
+		return
+	}
+	res, err := s.dispatchCommand(protocol.Command{Type: "epic-login-link", Name: name}, 15*time.Second)
+	if !s.writeCommandFailure(w, res, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, protocol.EpicLoginLinkResponse{URL: strings.TrimSpace(res.Output)})
+}
+
+func (s *Server) handleEpicLoginComplete(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if !servicespec.ValidateName(name) {
+		writeError(w, http.StatusBadRequest, "invalid_name", "invalid service name")
+		return
+	}
+	var req protocol.URLActionRequest
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	if strings.TrimSpace(req.URL) == "" {
+		writeError(w, http.StatusBadRequest, "invalid_url", "callback URL is required")
+		return
+	}
+	res, err := s.dispatchCommand(protocol.Command{Type: "epic-login-complete", Name: name, URL: req.URL}, 20*time.Second)
+	if !s.writeCommandFailure(w, res, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, protocol.ActionResponse{OK: true, Message: strings.TrimSpace(res.Output)})
+}
+
+func (s *Server) handleKillWolfApps(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if !servicespec.ValidateName(name) {
+		writeError(w, http.StatusBadRequest, "invalid_name", "invalid service name")
+		return
+	}
+	res, err := s.dispatchCommand(protocol.Command{Type: "kill-wolf-apps", Name: name}, 30*time.Second)
+	if !s.writeCommandFailure(w, res, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, protocol.ActionResponse{OK: true, Message: strings.TrimSpace(res.Output)})
 }
 
 func (s *Server) handleSaveService(w http.ResponseWriter, r *http.Request) {
@@ -802,14 +865,14 @@ func (s *Server) handleInstallService(w http.ResponseWriter, r *http.Request) {
 	s.finishCommand(w, res, err)
 }
 
-func (s *Server) finishCommand(w http.ResponseWriter, res protocol.CommandResult, err error) {
+func (s *Server) writeCommandFailure(w http.ResponseWriter, res protocol.CommandResult, err error) bool {
 	if err != nil {
 		status := http.StatusGatewayTimeout
 		if strings.Contains(err.Error(), "offline") {
 			status = http.StatusConflict
 		}
 		writeError(w, status, "command_failed", err.Error())
-		return
+		return false
 	}
 	if !res.OK {
 		msg := res.Error
@@ -817,6 +880,13 @@ func (s *Server) finishCommand(w http.ResponseWriter, res protocol.CommandResult
 			msg += ": " + strings.TrimSpace(res.Output)
 		}
 		writeError(w, http.StatusUnprocessableEntity, "command_failed", msg)
+		return false
+	}
+	return true
+}
+
+func (s *Server) finishCommand(w http.ResponseWriter, res protocol.CommandResult, err error) {
+	if !s.writeCommandFailure(w, res, err) {
 		return
 	}
 	s.mu.Lock()

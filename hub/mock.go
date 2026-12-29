@@ -95,6 +95,21 @@ func (m *mockNode) exec(cmd protocol.Command) protocol.CommandResult {
 			svc.State = "running"
 			svc.Health = "healthy"
 		}
+	case "epic-login-link":
+		if cmd.Name != "stream" {
+			return protocol.CommandResult{ID: cmd.ID, Error: "only supported for the stream service"}
+		}
+		res.Output = "https://www.epicgames.com/id/login"
+	case "epic-login-complete":
+		if cmd.Name != "stream" {
+			return protocol.CommandResult{ID: cmd.ID, Error: "only supported for the stream service"}
+		}
+		res.Output = "Epic login completed"
+	case "kill-wolf-apps":
+		if cmd.Name != "stream" {
+			return protocol.CommandResult{ID: cmd.ID, Error: "only supported for the stream service"}
+		}
+		res.Output = "Removed 0 Wolf app container(s)"
 	case "save":
 		if svc == nil {
 			return protocol.CommandResult{ID: cmd.ID, Error: "service not found"}

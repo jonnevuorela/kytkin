@@ -125,6 +125,20 @@ the address in Add PC, and the pairing URL opens Wolf's pairing page.
 While a Wolf session container is active, the Node inhibits sleep and Omarchy's
 idle/lock cycle.
 
+### Epic Games login and cloud saves
+
+The Epic Games Launcher inside Wolf cannot open the host browser. While Stream
+is running and the Epic Games app is open, press **Epic login link** on the
+Stream card in the web panel. Open the link in any browser and sign in. The
+browser then tries to reach `127.0.0.1` inside the Wolf container and shows a
+connection error. Copy that address bar URL and paste it into the callback
+field on the Stream card, then press **Complete login**.
+
+The Stream package configures NetworkManager connectivity checking in the Epic
+container so the launcher reports online and cloud saves work. Use **Kill Wolf
+apps** on the Stream card or in the Decky plugin to force-stop and remove all
+Wolf app containers if a game or launcher is left running.
+
 ## 6. LLM service
 
 The `llm` service is a generic Compose wrapper around an OpenAI-compatible

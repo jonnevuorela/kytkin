@@ -29,6 +29,8 @@ EPIC_APPIMAGE="$EPIC_DIR/EpicGamesLauncher-x86_64.AppImage"
 EPIC_URL="${EPIC_APPIMAGE_URL:-https://launcher-public-service-prod06.ol.epicgames.com/launcher/api/installer/download/EpicGamesLauncher-x86_64.AppImage}"
 install -d -m 0755 "$EPIC_DIR"
 install -m 0755 "$FILES/epic-startup.sh" "$EPIC_DIR/startup-app.sh"
+install -m 0644 "$FILES/nm-connectivity.conf" "$EPIC_DIR/nm-connectivity.conf"
+install -m 0644 "$FILES/nm-connectivity-init.sh" "$EPIC_DIR/nm-connectivity-init.sh"
 if [ ! -s "$EPIC_APPIMAGE" ] || [ "$(wc -c < "$EPIC_APPIMAGE" 2>/dev/null || echo 0)" -lt 1048576 ]; then
   echo "Downloading Epic Games Launcher AppImage..."
   tmp="$EPIC_APPIMAGE.part"

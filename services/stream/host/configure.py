@@ -26,6 +26,8 @@ DEFAULT_TEMPLATE = Path(__file__).resolve().parent / "files" / "wolf-config-defa
 EPIC_DIR = Path(os.environ.get("KYTKIN_WOLF_EPIC_DIR", "/etc/wolf/epic"))
 EPIC_APPIMAGE = EPIC_DIR / "EpicGamesLauncher-x86_64.AppImage"
 EPIC_STARTUP = EPIC_DIR / "startup-app.sh"
+EPIC_NM_CONF = EPIC_DIR / "nm-connectivity.conf"
+EPIC_NM_INIT = EPIC_DIR / "nm-connectivity-init.sh"
 STEAM_HOME = Path(os.environ.get("KYTKIN_WOLF_STEAM_HOME", "/etc/wolf/steam-home"))
 SWAY_CONFIG = Path(os.environ.get("KYTKIN_WOLF_SWAY_CONFIG", "/etc/wolf/sway-steam.conf"))
 SWAY_WATCH = Path(os.environ.get("KYTKIN_WOLF_SWAY_WATCH", "/etc/wolf/kytkin-sway-watch.py"))
@@ -381,6 +383,10 @@ def epic_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
     mounts: list[str] = []
     add_mount(mounts, EPIC_APPIMAGE, "/opt/epic/EpicGamesLauncher-x86_64.AppImage", "ro")
     add_mount(mounts, EPIC_STARTUP, "/opt/gow/startup-app.sh", "ro")
+    if EPIC_NM_CONF.is_file():
+        add_mount(mounts, EPIC_NM_CONF, "/etc/NetworkManager/conf.d/99-kytkin-connectivity.conf", "ro")
+    if EPIC_NM_INIT.is_file():
+        add_mount(mounts, EPIC_NM_INIT, "/etc/cont-init.d/zz-kytkin-connectivity.sh", "ro")
     uid, gid = host_uid_gid(home)
     # Provide writable parent dirs for .config and .cache so Docker does not
     # create root-owned parents that block Sway or the launcher.

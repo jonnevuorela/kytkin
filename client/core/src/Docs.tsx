@@ -97,6 +97,16 @@ curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/insta
       </section>
 
       <section className="kt-panel kt-docs__section">
+        <h2 className="kt-h2">Stream and Epic Games</h2>
+        <p className="kt-copy">
+          Open the Epic Games app in Wolf, then press <strong>Epic login link</strong> on the Stream card in the web
+          panel. Sign in with the opened link, copy the address bar URL from the expected connection error page, paste
+          it into the callback field and press <strong>Complete login</strong>. Use <strong>Kill Wolf apps</strong> if a
+          Wolf app or game is left running.
+        </p>
+      </section>
+
+      <section className="kt-panel kt-docs__section">
         <h2 className="kt-h2">Editing services</h2>
         <p className="kt-copy">
           The service editor is a form-based Compose builder. Choose a service and edit its image, restart policy,

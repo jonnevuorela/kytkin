@@ -129,6 +129,8 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
   const [notice, setNotice] = useState<string | null>(null);
   const [update, setUpdate] = useState<UpdateStatus | null>(null);
   const [updateOpen, setUpdateOpen] = useState(false);
+  const [epicLink, setEpicLink] = useState<{ service: string; url: string } | null>(null);
+  const [epicCallback, setEpicCallback] = useState('');
   const [dismissedUpdate, setDismissedUpdate] = useState<string>(() => {
     try {
       return localStorage.getItem('kytkin.update.dismissed') ?? '';
@@ -223,6 +225,15 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
     };
   }, [client, connection]);
 
+  useEffect(() => {
+    if (!epicLink) return;
+    const svc = status?.services.find((item) => item.name === epicLink.service);
+    if (!svc || !svc.enabled || svc.state !== 'running') {
+      setEpicLink(null);
+      setEpicCallback('');
+    }
+  }, [status, epicLink]);
+
   const handleError = (err: unknown) => {
     if (err instanceof ApiError) {
       if (err.status === 401) {
@@ -235,13 +246,14 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
     setError(err instanceof Error ? err.message : 'Unexpected error');
   };
 
-  const run = async (label: string, action: () => Promise<unknown>, done?: string) => {
-    if (busy) return;
+  const run = async <T,>(label: string, action: () => Promise<T>, done?: string): Promise<T | undefined> => {
+    if (busy) return undefined;
     setBusy(label);
     setError(null);
     try {
-      await action();
+      const result = await action();
       if (done) showNotice(done);
+      return result;
     } catch (err) {
       handleError(err);
       throw err;
@@ -262,6 +274,37 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
   const serviceAction = async (name: string, action: 'start' | 'stop' | 'restart') => {
     if (!client) return;
     await run(`service:${name}:${action}`, () => client.serviceAction(name, action), `${name} ${action} ok`).catch(() => undefined);
+  };
+
+  const fetchEpicLink = async (name: string) => {
+    if (!client) return;
+    const result = await run(`epic-link:${name}`, () => client.epicLoginLink(name)).catch(() => undefined);
+    if (result?.url) {
+      setEpicLink({ service: name, url: result.url });
+      setEpicCallback('');
+    }
+  };
+
+  const completeEpicLogin = async (name: string) => {
+    if (!client) return;
+    const callback = epicCallback.trim();
+    if (!callback) {
+      setError('Paste the callback URL from the browser address bar.');
+      return;
+    }
+    const result = await run(`epic-complete:${name}`, () => client.epicLoginComplete(name, callback)).catch(() => undefined);
+    if (result) {
+      setEpicLink(null);
+      setEpicCallback('');
+      if (result.message) showNotice(result.message);
+    }
+  };
+
+  const killWolfApps = async (name: string) => {
+    if (!client) return;
+    if (!window.confirm('Kill all Wolf app containers? Any active stream and unsaved game progress will stop.')) return;
+    const result = await run(`kill-apps:${name}`, () => client.killWolfApps(name)).catch(() => undefined);
+    if (result?.message) showNotice(result.message);
   };
 
   const installService = async (name: string) => {
@@ -629,6 +672,71 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
                           </div>
                         );
                       })}
+                    </div>
+                  )}
+                  {svc.name === 'stream' && svc.enabled && svc.state === 'running' && (
+                    <div className="kt-stream-tools">
+                      <div className="kt-actions">
+                        <button
+                          type="button"
+                          className="kt-btn kt-btn--sm"
+                          onClick={() => void fetchEpicLink(svc.name)}
+                          disabled={isBusy}
+                        >
+                          Epic login link
+                        </button>
+                        <button
+                          type="button"
+                          className="kt-btn kt-btn--danger kt-btn--sm"
+                          onClick={() => void killWolfApps(svc.name)}
+                          disabled={isBusy}
+                        >
+                          Kill Wolf apps
+                        </button>
+                      </div>
+                      {epicLink?.service === svc.name && (
+                        <div className="kt-epic-login">
+                          <p className="kt-copy kt-muted kt-small">
+                            Open the sign-in link and log in. The browser will then show a connection error for 127.0.0.1. Copy that address bar URL and paste it here.
+                          </p>
+                          <div className="kt-endpoint">
+                            <div className="kt-endpoint__copy">
+                              <span className="kt-endpoint__label">Epic sign-in link</span>
+                              <code className="kt-endpoint__value">{epicLink.url}</code>
+                            </div>
+                            <div className="kt-endpoint__actions">
+                              <a className="kt-link" href={epicLink.url} target="_blank" rel="noreferrer">
+                                Open
+                              </a>
+                              <button
+                                type="button"
+                                className="kt-btn kt-btn--ghost kt-btn--sm"
+                                onClick={() => void copyCommand('Epic sign-in link', epicLink.url)}
+                              >
+                                Copy
+                              </button>
+                            </div>
+                          </div>
+                          <div className="kt-epic-login__row">
+                            <input
+                              className="kt-input"
+                              type="url"
+                              aria-label="Epic callback URL"
+                              placeholder="http://127.0.0.1:.../launcher/authorized?..."
+                              value={epicCallback}
+                              onChange={(event) => setEpicCallback(event.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="kt-btn kt-btn--primary kt-btn--sm"
+                              onClick={() => void completeEpicLogin(svc.name)}
+                              disabled={isBusy || !epicCallback.trim()}
+                            >
+                              Complete login
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                   <div className="kt-actions kt-service__actions">

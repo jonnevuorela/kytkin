@@ -91,6 +91,7 @@ type Command struct {
 	Name    string `json:"name,omitempty"`
 	Compose string `json:"compose,omitempty"`
 	Env     string `json:"env,omitempty"`
+	URL     string `json:"url,omitempty"`
 }
 
 // CommandResult is returned by the Node on the next check-in.
@@ -156,6 +157,22 @@ type UpdateStatus struct {
 type PowerRequest struct {
 	Action PowerAction `json:"action"`
 	Reason string      `json:"reason,omitempty"`
+}
+
+// EpicLoginLinkResponse is returned by POST /api/v1/services/{name}/epic-login/link.
+type EpicLoginLinkResponse struct {
+	URL string `json:"url"`
+}
+
+// URLActionRequest is used for service actions that accept a callback URL.
+type URLActionRequest struct {
+	URL string `json:"url"`
+}
+
+// ActionResponse is returned by service actions that report a short result.
+type ActionResponse struct {
+	OK      bool   `json:"ok"`
+	Message string `json:"message,omitempty"`
 }
 
 // SaveServiceRequest is the body of PUT /api/v1/services/{name} and

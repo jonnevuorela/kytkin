@@ -564,6 +564,30 @@ function Content() {
     }
   };
 
+  const killWolfApps = (svc: ServiceStatus) => {
+    if (!cfg) return;
+    showModal(
+      <ConfirmModal
+        strTitle="Kill Wolf apps"
+        strDescription="Force-stop all Wolf app containers? Active streams and unsaved game progress will stop."
+        strOKButtonText="Kill apps"
+        strCancelButtonText="Cancel"
+        onOK={() =>
+          void run(
+            `${svc.name}:kill-apps`,
+            () => api(cfg, 'POST', `/api/v1/services/${encodeURIComponent(svc.name)}/kill-apps`),
+            () => {
+              setError(null);
+              setCopied('Wolf apps stopped');
+              if (copiedTimer.current) clearTimeout(copiedTimer.current);
+              copiedTimer.current = setTimeout(() => setCopied(null), 2200);
+            },
+          )
+        }
+      />,
+    );
+  };
+
   const launch = () => {
     void launchMoonlight().then((res) => {
       if (!res.ok) setError(res.error ?? 'Could not launch Moonlight');
@@ -859,6 +883,18 @@ function Content() {
                 disabled={isBusy || !selected.enabled}
               />
             </PanelSectionRow>
+            {selected.name === 'stream' && (
+              <PanelSectionRow>
+                <ActionButton
+                  label="Kill Wolf apps"
+                  description="Force-stop all Wolf app containers"
+                  icon="close"
+                  danger
+                  onClick={() => killWolfApps(selected)}
+                  disabled={isBusy || !selected.enabled}
+                />
+              </PanelSectionRow>
+            )}
             <PanelSectionRow>
               <ActionButton
                 label="Back"

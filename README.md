@@ -109,7 +109,8 @@ services:
 `Stream` and `LLM` are shipped as service packages and start disabled. Stream
 configures Wolf apps for Steam, Lutris, Heroic and the official Epic Games
 Launcher AppImage with bundled artwork and a bar-less Sway layout, and mounts
-the host `~/Games` directory into each launcher.
+the host `~/Games` directory into each launcher. The Stream card provides an
+Epic login link flow and a Kill Wolf apps action for stuck sessions.
 Custom services can be created with the visual editor and Store packages are
 installed from the `services/` catalog. Host-specific work belongs in optional
 `host/install`, `host/uninstall` and `host/activity` scripts inside the package.

@@ -252,6 +252,24 @@ func (n *Node) executeCommand(ctx context.Context, cmd protocol.Command) protoco
 		output, err = n.stopService(cmd.Name)
 	case "restart":
 		output, err = n.restartService(cmd.Name)
+	case "kill-wolf-apps":
+		if cmd.Name != "stream" {
+			err = fmt.Errorf("command %s is only supported for the stream service", cmd.Type)
+		} else {
+			output, err = n.killWolfApps(ctx)
+		}
+	case "epic-login-link":
+		if cmd.Name != "stream" {
+			err = fmt.Errorf("command %s is only supported for the stream service", cmd.Type)
+		} else {
+			output, err = n.epicLoginLink(ctx)
+		}
+	case "epic-login-complete":
+		if cmd.Name != "stream" {
+			err = fmt.Errorf("command %s is only supported for the stream service", cmd.Type)
+		} else {
+			output, err = n.completeEpicLogin(ctx, cmd.URL)
+		}
 	default:
 		err = fmt.Errorf("unknown command %q", cmd.Type)
 	}

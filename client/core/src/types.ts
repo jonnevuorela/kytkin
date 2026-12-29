@@ -91,6 +91,11 @@ export interface TimelineEntry {
   message: string;
 }
 
+export interface ActionResponse {
+  ok: boolean;
+  message?: string;
+}
+
 export interface ErrorBody {
   code: string;
   message: string;
