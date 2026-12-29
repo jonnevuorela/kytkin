@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" width="112" alt="Kytkin clutch logo"></p>
+
 # Kytkin
 
 **LAN power and services, one switch.**

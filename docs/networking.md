@@ -10,7 +10,9 @@ another private network you already use.
 - **Node to Hub**: the Node polls `KYTKIN_HUB_URL/internal/node/checkin`
   outbound. The managed machine needs no inbound port for Kytkin itself.
 - **Streaming**: Moonlight connects directly to the managed machine on Wolf's
-  ports. This traffic does not pass through the Hub.
+  ports. This traffic does not pass through the Hub. The Stream service card
+  shows the Node's LAN and Tailscale addresses for Moonlight and the Wolf
+  pairing URL when it is available.
 
 ## Hub listen address
 

@@ -231,6 +231,12 @@ if [ -t 0 ]; then
   fi
 fi
 HUB_URL=${HUB_URL%/}
+if [ -z "$HUB_URL" ]; then
+  if [ -f /etc/kytkin/hub.env ] && [ ! -f "$ENV_FILE" ]; then
+    fail "no Node configuration found on this machine. /etc/kytkin/hub.env is a Kytkin Hub configuration. Run install-node.sh on the managed Node machine with --hub-url and --token. To update the Hub here, run install-hub.sh."
+  fi
+  fail "KYTKIN_HUB_URL is missing. Pass --hub-url http://<HUB-ADDRESS>:8788 or edit /etc/kytkin/node.env with sudoedit"
+fi
 if is_placeholder_url "$HUB_URL"; then
   fail "KYTKIN_HUB_URL contains a <...> placeholder or example value. Copy the ready command printed at the end of install-hub.sh"
 fi

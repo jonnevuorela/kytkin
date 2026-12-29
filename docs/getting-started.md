@@ -108,8 +108,14 @@ Pair Moonlight once in desktop mode:
 curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/wolf-pair.sh | sudo bash
 ```
 
-Or read the pairing URL from the Stream container logs. While a Wolf session
-container is active, the Node inhibits sleep and Omarchy's idle/lock cycle.
+Or read the pairing URL from the Stream container logs. While Stream is running,
+the service card in the web panel shows the Node's LAN and Tailscale streaming
+addresses and the Wolf pairing URL when it is available. Use Copy in the web
+panel or press the address row in the Decky plugin to copy it. Moonlight uses
+the address in Add PC, and the pairing URL opens Wolf's pairing page.
+
+While a Wolf session container is active, the Node inhibits sleep and Omarchy's
+idle/lock cycle.
 
 ## 6. LLM service
 

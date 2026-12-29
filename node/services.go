@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -107,6 +108,49 @@ func (n *Node) composeDown(name string) (string, error) {
 	return out, nil
 }
 
+var streamPairURLRE = regexp.MustCompile(`https?://[A-Za-z0-9._-]+(?::[0-9]+)?/pin/#[A-Za-z0-9_-]+`)
+
+func streamAddressLabel(addr protocol.NodeAddress) string {
+	switch addr.Kind {
+	case "tailscale":
+		return "Stream address (Tailscale)"
+	case "vpn":
+		return "Stream address (VPN)"
+	default:
+		return "Stream address (LAN)"
+	}
+}
+
+func streamAddressEndpoints() []protocol.Endpoint {
+	addresses := detectNodeAddresses()
+	out := make([]protocol.Endpoint, 0, len(addresses))
+	for _, addr := range addresses {
+		out = append(out, protocol.Endpoint{Label: streamAddressLabel(addr), Value: addr.Address})
+	}
+	return out
+}
+
+func (n *Node) streamPairingURL() string {
+	n.pairMu.Lock()
+	if time.Since(n.pairChecked) < 8*time.Second {
+		url := n.pairURL
+		n.pairMu.Unlock()
+		return url
+	}
+	n.pairMu.Unlock()
+
+	out, _ := n.runCompose("stream", 5*time.Second, "logs", "--tail", "200", "wolf")
+	url := ""
+	if matches := streamPairURLRE.FindAllString(out, -1); len(matches) > 0 {
+		url = matches[len(matches)-1]
+	}
+	n.pairMu.Lock()
+	n.pairURL = url
+	n.pairChecked = time.Now()
+	n.pairMu.Unlock()
+	return url
+}
+
 func (n *Node) collectServiceStatus(name string) (protocol.ServiceStatus, error) {
 	dir := filepath.Join(n.cfg.ServicesDir, name)
 	meta, compose, err := loadMetadata(dir)
@@ -127,6 +171,9 @@ func (n *Node) collectServiceStatus(name string) (protocol.ServiceStatus, error)
 	}
 	for _, ep := range meta.Endpoints {
 		st.Endpoints = append(st.Endpoints, protocol.Endpoint{Label: ep.Label, URL: ep.URL})
+	}
+	if name == "stream" {
+		st.Endpoints = append(st.Endpoints, streamAddressEndpoints()...)
 	}
 	rows, err := n.composePS(name)
 	if err != nil {
@@ -165,6 +212,11 @@ func (n *Node) collectServiceStatus(name string) (protocol.ServiceStatus, error)
 			st.Health = "starting"
 		} else if healths["healthy"] > 0 {
 			st.Health = "healthy"
+		}
+	}
+	if name == "stream" && st.State == "running" {
+		if pairing := n.streamPairingURL(); pairing != "" {
+			st.Endpoints = append(st.Endpoints, protocol.Endpoint{Label: "Pairing URL", URL: pairing})
 		}
 	}
 	return st, nil

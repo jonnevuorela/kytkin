@@ -57,7 +57,7 @@ Metadata fields:
 | `requires` | Host prerequisites such as `command:docker` or `device:/dev/dri` |
 | `inhibit` | `while-running` (default), `activity`, or `false` |
 | `inhibitCheck` | Path relative to the package for the `activity` check. Defaults to `host/activity` |
-| `endpoints` | Links shown on the service card |
+| `endpoints` | Links shown on the service card. `url` is a link and `value` is copyable text |
 
 Pin meaningful image tags where practical and avoid host-specific absolute
 paths in the package. Put machine paths, ports and secrets in `.env` on the

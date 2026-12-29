@@ -602,12 +602,33 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
                   </div>
                   {svc.error && <p className="kt-copy kt-error-text">{svc.error}</p>}
                   {svc.endpoints && svc.endpoints.length > 0 && (
-                    <div className="kt-service__links">
-                      {svc.endpoints.map((ep) => (
-                        <a key={ep.url} href={ep.url} target="_blank" rel="noreferrer" className="kt-link">
-                          {ep.label}
-                        </a>
-                      ))}
+                    <div className="kt-service__endpoints">
+                      {svc.endpoints.map((ep, index) => {
+                        const target = ep.value || ep.url || '';
+                        if (!target) return null;
+                        return (
+                          <div className="kt-endpoint" key={`${ep.label}-${index}`}>
+                            <div className="kt-endpoint__copy">
+                              <span className="kt-endpoint__label">{ep.label}</span>
+                              <code className="kt-endpoint__value">{target}</code>
+                            </div>
+                            <div className="kt-endpoint__actions">
+                              {ep.url && /^https?:\/\//i.test(ep.url) && (
+                                <a className="kt-link" href={ep.url} target="_blank" rel="noreferrer">
+                                  Open
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                className="kt-btn kt-btn--ghost kt-btn--sm"
+                                onClick={() => void copyCommand(ep.label, target)}
+                              >
+                                Copy
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                   <div className="kt-actions kt-service__actions">

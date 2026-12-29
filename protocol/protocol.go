@@ -30,10 +30,19 @@ type Inhibitor struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// Endpoint is a link shown on a service card.
+// Endpoint is a link or copyable value shown on a service card.
+// URL is set for links. Value is set for copyable text such as an address.
 type Endpoint struct {
 	Label string `json:"label"`
-	URL   string `json:"url"`
+	URL   string `json:"url,omitempty"`
+	Value string `json:"value,omitempty"`
+}
+
+// NodeAddress is one non-loopback IPv4 address reported by the Node.
+type NodeAddress struct {
+	Interface string `json:"interface,omitempty"`
+	Address   string `json:"address"`
+	Kind      string `json:"kind,omitempty"`
 }
 
 // ServiceStatus is the Node's view of one installed service.
@@ -97,6 +106,7 @@ type NodeReport struct {
 	Version        string          `json:"version"`
 	Hostname       string          `json:"hostname,omitempty"`
 	MAC            string          `json:"mac,omitempty"`
+	Addresses      []NodeAddress   `json:"addresses,omitempty"`
 	Services       []ServiceStatus `json:"services"`
 	Inhibitors     []Inhibitor     `json:"inhibitors"`
 	CommandResults []CommandResult `json:"command_results,omitempty"`
@@ -111,19 +121,20 @@ type CheckinResponse struct {
 
 // Status is returned by GET /api/v1/status and pushed over SSE.
 type Status struct {
-	Presence     Presence        `json:"presence"`
-	StateVersion uint64          `json:"state_version"`
-	LastSeen     *time.Time      `json:"last_seen,omitempty"`
-	LastError    string          `json:"last_error,omitempty"`
-	Inhibitors   []Inhibitor     `json:"inhibitors"`
-	Services     []ServiceStatus `json:"services"`
-	Phase        string          `json:"phase,omitempty"`
-	RouteHint    string          `json:"route_hint,omitempty"`
-	WakeDeadline *time.Time      `json:"wake_deadline,omitempty"`
-	NodeMAC      string          `json:"node_mac,omitempty"`
-	NodeHostname string          `json:"node_hostname,omitempty"`
-	HubVersion   string          `json:"hub_version,omitempty"`
-	NodeVersion  string          `json:"node_version,omitempty"`
+	Presence      Presence        `json:"presence"`
+	StateVersion  uint64          `json:"state_version"`
+	LastSeen      *time.Time      `json:"last_seen,omitempty"`
+	LastError     string          `json:"last_error,omitempty"`
+	Inhibitors    []Inhibitor     `json:"inhibitors"`
+	Services      []ServiceStatus `json:"services"`
+	Phase         string          `json:"phase,omitempty"`
+	RouteHint     string          `json:"route_hint,omitempty"`
+	WakeDeadline  *time.Time      `json:"wake_deadline,omitempty"`
+	NodeMAC       string          `json:"node_mac,omitempty"`
+	NodeHostname  string          `json:"node_hostname,omitempty"`
+	NodeAddresses []NodeAddress   `json:"node_addresses,omitempty"`
+	HubVersion    string          `json:"hub_version,omitempty"`
+	NodeVersion   string          `json:"node_version,omitempty"`
 }
 
 // UpdateStatus reports the latest available release and which components can

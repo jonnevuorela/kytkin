@@ -67,31 +67,32 @@ type pendingCommand struct {
 }
 
 type Server struct {
-	mu           sync.Mutex
-	cfg          config
-	log          *slog.Logger
-	sse          *sseHub
-	wake         func(context.Context, string, string) error
-	now          func() time.Time
-	version      uint64
-	cmdSeq       atomic.Uint64
-	pending      map[string]*pendingCommand
-	events       []protocol.TimelineEntry
-	eventSeq     uint64
-	sentEventID  uint64
-	presence     protocol.Presence
-	lastSeen     time.Time
-	wakeDeadline time.Time
-	lastPower    protocol.PowerAction
-	phase        string
-	lastError    string
-	nodeVersion  string
-	nodeMAC      string
-	nodeHostname string
-	services     []protocol.ServiceStatus
-	inhibitors   []protocol.Inhibitor
-	mock         *mockNode
-	updater      *updateChecker
+	mu            sync.Mutex
+	cfg           config
+	log           *slog.Logger
+	sse           *sseHub
+	wake          func(context.Context, string, string) error
+	now           func() time.Time
+	version       uint64
+	cmdSeq        atomic.Uint64
+	pending       map[string]*pendingCommand
+	events        []protocol.TimelineEntry
+	eventSeq      uint64
+	sentEventID   uint64
+	presence      protocol.Presence
+	lastSeen      time.Time
+	wakeDeadline  time.Time
+	lastPower     protocol.PowerAction
+	phase         string
+	lastError     string
+	nodeVersion   string
+	nodeMAC       string
+	nodeHostname  string
+	nodeAddresses []protocol.NodeAddress
+	services      []protocol.ServiceStatus
+	inhibitors    []protocol.Inhibitor
+	mock          *mockNode
+	updater       *updateChecker
 }
 
 func NewServer(cfg config, logger *slog.Logger) (*Server, error) {
@@ -343,17 +344,18 @@ func (s *Server) checkTimeoutsLocked() bool {
 
 func (s *Server) statusLocked() protocol.Status {
 	st := protocol.Status{
-		Presence:     s.presence,
-		StateVersion: s.version,
-		LastError:    s.lastError,
-		Phase:        s.phase,
-		RouteHint:    s.cfg.RouteHint,
-		NodeMAC:      s.effectiveMACLocked(),
-		NodeHostname: s.nodeHostname,
-		HubVersion:   s.cfg.Version,
-		NodeVersion:  s.nodeVersion,
-		Inhibitors:   append([]protocol.Inhibitor(nil), s.inhibitors...),
-		Services:     s.servicesWithIconsLocked(),
+		Presence:      s.presence,
+		StateVersion:  s.version,
+		LastError:     s.lastError,
+		Phase:         s.phase,
+		RouteHint:     s.cfg.RouteHint,
+		NodeMAC:       s.effectiveMACLocked(),
+		NodeHostname:  s.nodeHostname,
+		NodeAddresses: append([]protocol.NodeAddress(nil), s.nodeAddresses...),
+		HubVersion:    s.cfg.Version,
+		NodeVersion:   s.nodeVersion,
+		Inhibitors:    append([]protocol.Inhibitor(nil), s.inhibitors...),
+		Services:      s.servicesWithIconsLocked(),
 	}
 	if st.Inhibitors == nil {
 		st.Inhibitors = []protocol.Inhibitor{}
@@ -667,6 +669,9 @@ func (s *Server) acceptReport(rep protocol.NodeReport) []protocol.Command {
 	s.nodeVersion = rep.Version
 	if rep.Hostname != "" {
 		s.nodeHostname = rep.Hostname
+	}
+	if rep.Addresses != nil {
+		s.nodeAddresses = append([]protocol.NodeAddress(nil), rep.Addresses...)
 	}
 	s.rememberMACLocked(rep.MAC)
 	s.services = append([]protocol.ServiceStatus(nil), rep.Services...)

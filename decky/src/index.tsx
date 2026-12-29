@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { callable, definePlugin } from '@decky/api';
 import { ButtonItem, ConfirmModal, PanelSection, PanelSectionRow, TextField, showModal } from '@decky/ui';
-import { ClutchIcon } from '@kytkin/core/client';
+import { ClutchIcon, copyTextFallback } from '@kytkin/core/client';
 import type { ClientConfig, ConnectionState, PowerAction, ServiceStatus, Status } from '@kytkin/core/client';
 
 const STORAGE_KEY = 'kytkin.config.v1';
@@ -98,7 +98,8 @@ type IconName =
   | 'stream'
   | 'close'
   | 'check'
-  | 'warn';
+  | 'warn'
+  | 'copy';
 
 function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const common = {
@@ -197,6 +198,13 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
           <path d="m12 3 9 16H3L12 3Z" />
           <path d="M12 9v5" />
           <circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case 'copy':
+      return (
+        <svg {...common}>
+          <rect x="9" y="9" width="11" height="11" rx="2" />
+          <path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" />
         </svg>
       );
   }
@@ -350,6 +358,7 @@ const STYLES = `
 .k-spinner { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.18); border-top-color: var(--k-accent); animation: k-spin 0.7s linear infinite; }
 .k-alert { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(240, 113, 113, 0.42); background: rgba(240, 113, 113, 0.12); color: #ffdada; font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
 .k-alert-warn { border-color: rgba(240, 162, 74, 0.4); background: rgba(240, 162, 74, 0.11); color: #ffe5c4; }
+.k-alert-ok { border-color: rgba(99, 209, 154, 0.42); background: rgba(99, 209, 154, 0.11); color: #d8f8e8; }
 .k-code { display: block; margin-top: 4px; padding: 7px 9px; border-radius: 7px; background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 255, 255, 0.08); font-family: ui-monospace, monospace; font-size: 12px; color: var(--k-text); overflow-wrap: anywhere; user-select: text; }
 @keyframes k-spin { to { transform: rotate(360deg); } }
 @keyframes k-scan { 0% { transform: translateX(-120%); } 100% { transform: translateX(330%); } }
@@ -418,6 +427,8 @@ function Content() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedService, setSelectedService] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [updateBusy, setUpdateBusy] = useState(false);
   const [updateText, setUpdateText] = useState('Check GitHub releases for a newer plugin.');
 
@@ -433,6 +444,13 @@ function Content() {
       else setConnection('offline');
     }
   }, []);
+
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!cfg || editing) return;
@@ -498,6 +516,18 @@ function Content() {
     void run(`${svc.name}:${action}`, () =>
       api(cfg, 'POST', `/api/v1/services/${encodeURIComponent(svc.name)}/${action}`),
     );
+  };
+
+  const copyEndpoint = async (label: string, text: string) => {
+    try {
+      await copyTextFallback(text);
+      setError(null);
+      setCopied(`${label} copied`);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(null), 2200);
+    } catch {
+      setError('Clipboard is unavailable');
+    }
   };
 
   const launch = () => {
@@ -756,6 +786,28 @@ function Content() {
                 </div>
               </PanelSectionRow>
             )}
+            {copied && (
+              <PanelSectionRow>
+                <div className="k-alert k-alert-ok" role="status">
+                  {copied}
+                </div>
+              </PanelSectionRow>
+            )}
+            {selected.endpoints &&
+              selected.endpoints.map((ep, index) => {
+                const value = ep.value || ep.url || '';
+                if (!value) return null;
+                return (
+                  <PanelSectionRow key={`${ep.label}-${index}`}>
+                    <ActionButton
+                      label={ep.label}
+                      description={`${value} · Press to copy`}
+                      icon="copy"
+                      onClick={() => void copyEndpoint(ep.label, value)}
+                    />
+                  </PanelSectionRow>
+                );
+              })}
             <PanelSectionRow>
               <ActionButton
                 label={selected.enabled ? 'Stop' : 'Start'}
@@ -779,7 +831,10 @@ function Content() {
                 label="Back"
                 description="Return to the service list"
                 icon="close"
-                onClick={() => setSelectedService(null)}
+                onClick={() => {
+                  setCopied(null);
+                  setSelectedService(null);
+                }}
               />
             </PanelSectionRow>
           </>
@@ -790,7 +845,10 @@ function Content() {
                 label={svc.title || svc.name}
                 description={`${svc.enabled ? svc.state : 'disabled'}${svc.health ? ` · ${svc.health}` : ''}${svc.description ? ` · ${svc.description}` : ''}`}
                 icon={svc.name === 'stream' ? 'stream' : svc.name === 'llm' ? 'chip' : 'settings'}
-                onClick={() => setSelectedService(svc.name)}
+                onClick={() => {
+                  setCopied(null);
+                  setSelectedService(svc.name);
+                }}
               />
             </PanelSectionRow>
           ))

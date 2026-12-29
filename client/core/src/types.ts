@@ -8,7 +8,14 @@ export interface Inhibitor {
 
 export interface Endpoint {
   label: string;
-  url: string;
+  url?: string;
+  value?: string;
+}
+
+export interface NodeAddress {
+  interface?: string;
+  address: string;
+  kind?: string;
 }
 
 export interface ServiceStatus {
@@ -59,6 +66,7 @@ export interface Status {
   wake_deadline?: string;
   node_mac?: string;
   node_hostname?: string;
+  node_addresses?: NodeAddress[];
   hub_version?: string;
   node_version?: string;
 }

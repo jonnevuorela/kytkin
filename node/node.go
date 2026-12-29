@@ -38,6 +38,10 @@ type Node struct {
 
 	execMu sync.Mutex
 
+	pairMu      sync.Mutex
+	pairURL     string
+	pairChecked time.Time
+
 	inhibitMu         sync.Mutex
 	inhibitReason     string
 	logindCmd         *exec.Cmd
@@ -171,6 +175,7 @@ func (n *Node) checkinOnce(ctx context.Context) error {
 		Version:        n.version,
 		Hostname:       n.hostname,
 		MAC:            n.mac,
+		Addresses:      detectNodeAddresses(),
 		Services:       append([]protocol.ServiceStatus(nil), n.cached...),
 		Inhibitors:     append([]protocol.Inhibitor(nil), n.inhibitors...),
 		CommandResults: reportedResults,

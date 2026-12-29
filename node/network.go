@@ -2,8 +2,12 @@ package main
 
 import (
 	"bufio"
+	"net"
 	"os"
+	"sort"
 	"strings"
+
+	"kytkin/protocol"
 )
 
 // primaryInterface returns the interface carrying the default IPv4 route, or
@@ -61,4 +65,95 @@ func detectNodeMAC() string {
 		return interfaceMAC(iface)
 	}
 	return ""
+}
+
+func isVirtualInterface(name string) bool {
+	for _, prefix := range []string{
+		"docker", "br-", "veth", "virbr", "podman", "cni", "flannel", "kube",
+		"lxc", "lxd", "incus", "vmnet", "vboxnet", "tunl", "sit", "ip6tnl",
+	} {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func addressKind(name, primary string) string {
+	switch {
+	case strings.HasPrefix(name, "tailscale"):
+		return "tailscale"
+	case strings.HasPrefix(name, "wg"), strings.HasPrefix(name, "tun"),
+		strings.HasPrefix(name, "utun"), strings.HasPrefix(name, "zt"),
+		strings.HasPrefix(name, "nebula"):
+		return "vpn"
+	case name == primary:
+		return "lan"
+	default:
+		return ""
+	}
+}
+
+// detectNodeAddresses returns usable IPv4 addresses for clients that connect
+// directly to the Node, such as Moonlight. It keeps the default-route LAN
+// address and Tailscale or other VPN interfaces and skips container bridges.
+func detectNodeAddresses() []protocol.NodeAddress {
+	primary := primaryInterface()
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	type ranked struct {
+		addr  protocol.NodeAddress
+		order int
+	}
+	var found []ranked
+	seen := map[string]bool{}
+	for _, iface := range ifaces {
+		name := iface.Name
+		if iface.Flags&net.FlagLoopback != 0 || isVirtualInterface(name) {
+			continue
+		}
+		kind := addressKind(name, primary)
+		if kind == "" {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		order := 2
+		if kind == "lan" {
+			order = 0
+		} else if kind == "tailscale" {
+			order = 1
+		}
+		for _, raw := range addrs {
+			ipnet, ok := raw.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			ip := ipnet.IP.To4()
+			if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || seen[ip.String()] {
+				continue
+			}
+			seen[ip.String()] = true
+			found = append(found, ranked{
+				addr:  protocol.NodeAddress{Interface: name, Address: ip.String(), Kind: kind},
+				order: order,
+			})
+			break
+		}
+	}
+	sort.Slice(found, func(i, j int) bool {
+		if found[i].order != found[j].order {
+			return found[i].order < found[j].order
+		}
+		return found[i].addr.Interface < found[j].addr.Interface
+	})
+	out := make([]protocol.NodeAddress, 0, len(found))
+	for _, item := range found {
+		out = append(out, item.addr)
+	}
+	return out
 }

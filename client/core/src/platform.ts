@@ -10,8 +10,12 @@ export interface PlatformAdapter {
 
 export async function copyTextFallback(text: string): Promise<void> {
   if (navigator.clipboard && window.isSecureContext) {
-    await navigator.clipboard.writeText(text);
-    return;
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // fall through to the selection-based fallback
+    }
   }
   const el = document.createElement('textarea');
   el.value = text;
