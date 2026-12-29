@@ -41,7 +41,8 @@ make build     # requires go, node and pnpm
 make mock
 ```
 
-To build only the Go binaries without pnpm, run `make build-go`.
+Web builds run `pnpm install --frozen-lockfile` automatically. To build only
+the Go binaries without pnpm, run `make build-go`.
 
 `make mock` runs the Hub with a simulated Node on `http://127.0.0.1:8787` using
 token `dev` and the service catalog from `services/`. Open the web UI with:

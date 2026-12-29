@@ -3,7 +3,7 @@ PNPM ?= pnpm
 VERSION ?= dev
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: test test-go test-web vet fmt build build-go build-web build-desktop-ui build-decky mock check-go check-node check-pnpm
+.PHONY: test test-go test-web vet fmt build build-go build-web build-desktop-ui build-decky mock check-go check-node check-pnpm web-deps
 
 check-go:
 	@command -v "$(GO)" >/dev/null 2>&1 || { echo "error: go is not installed (needed for Go builds/tests)" >&2; exit 1; }
@@ -11,6 +11,8 @@ check-node:
 	@command -v node >/dev/null 2>&1 || { echo "error: node is not installed (needed for web UI builds)" >&2; exit 1; }
 check-pnpm:
 	@command -v "$(PNPM)" >/dev/null 2>&1 || { echo "error: pnpm is not installed. Install pnpm, or run 'make build-go' and provide a prebuilt web panel via --web-dir." >&2; exit 1; }
+web-deps: check-node check-pnpm
+	$(PNPM) install --frozen-lockfile
 
 test: test-go test-web
 
@@ -21,7 +23,7 @@ test-go: check-go
 	cd hub && $(GO) test ./...
 	cd node && $(GO) test ./...
 
-test-web: check-node check-pnpm
+test-web: web-deps
 	$(PNPM) -r typecheck
 
 vet: check-go
@@ -45,13 +47,13 @@ build-go: check-go
 	cd hub && CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o ../bin/kytkin-hub .
 	cd node && CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o ../bin/kytkin-node .
 
-build-web: check-node check-pnpm
+build-web: web-deps
 	$(PNPM) --filter @kytkin/web build
 
-build-desktop-ui: check-node check-pnpm
+build-desktop-ui: web-deps
 	$(PNPM) --filter @kytkin/desktop build:ui
 
-build-decky: check-node check-pnpm
+build-decky: web-deps
 	$(PNPM) --filter @kytkin/decky build
 
 mock: build-go

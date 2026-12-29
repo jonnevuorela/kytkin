@@ -12,11 +12,12 @@ Requirements: Go 1.27+, Node 22+, pnpm 12+, Docker on the managed machine.
 make build
 ```
 
-`make build` checks for Go, Node and pnpm before starting. Binaries are written
-to `bin/kytkin-hub` and `bin/kytkin-node`, and the web panel to
-`client/web/dist`. If pnpm is unavailable, `make build-go` builds only the Go
-binaries; build the web panel on another machine with `make build-web` and pass
-its directory to `install-hub.sh --web-dir DIR`.
+`make build` checks for Go, Node and pnpm before starting and installs the
+JavaScript workspace dependencies with `pnpm install --frozen-lockfile`.
+Binaries are written to `bin/kytkin-hub` and `bin/kytkin-node`, and the web
+panel to `client/web/dist`. If pnpm is unavailable, `make build-go` builds only
+the Go binaries; build the web panel on another machine with `make build-web`
+and pass its directory to `install-hub.sh --web-dir DIR`.
 
 ## 2. Install the Hub
 
