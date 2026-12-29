@@ -3,12 +3,24 @@
 # The script validates everything first and rolls back on any failure.
 set -Eeuo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+SCRIPT_PATH="${BASH_SOURCE[0]:-}"
+ROOT=""
+if [ -n "$SCRIPT_PATH" ] && [ -f "$SCRIPT_PATH" ]; then
+  candidate=$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)
+  if [ -f "$candidate/services/stream/compose.yaml" ] && [ -d "$candidate/deploy/systemd" ]; then
+    ROOT=$candidate
+  fi
+fi
+
 BINARY=""
 WEB_DIR=""
 LISTEN_ADDR=""
 TOKEN=""
+VERSION="${KYTKIN_VERSION:-}"
 NO_START=0
+FORCE_RELEASE=0
+RELEASE_TMP=""
+RELEASE_LATEST_BASE="${KYTKIN_RELEASE_LATEST_BASE:-https://github.com/jonnevuorela/kytkin/releases/latest/download}"
 
 ENV_FILE=/etc/kytkin/hub.env
 UNIT_FILE=/etc/systemd/system/kytkin-hub.service
@@ -23,16 +35,19 @@ usage() {
 Usage: sudo scripts/install-hub.sh [options]
 
 Options:
-  --binary PATH        kytkin-hub binary (default: bin/kytkin-hub)
-  --web-dir DIR        built web panel (default: client/web/dist)
+  --binary PATH        kytkin-hub binary (local checkout mode)
+  --web-dir DIR        built web panel (local checkout mode)
+  --version TAG        install a specific GitHub release, e.g. v0.2.0
   --listen-addr ADDR   Hub listen address (default: 127.0.0.1:8788)
   --token TOKEN        use an existing access token (default: reuse or generate)
   --no-start           install and validate, but do not enable/start the service
   -h, --help           show this help
 
-The installer is transactional: a failed install restores the previous files
-and removes anything it created. A generated token is printed for copying to
-the Node and clients.
+When run with curl (or outside a Kytkin checkout), the installer downloads the
+latest GitHub release assets and verifies SHA256SUMS. The installer is
+transactional: a failed install restores the previous files and removes
+anything it created. A generated token and a ready Node install command are
+printed at the end.
 EOF
 }
 
@@ -40,6 +55,7 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --binary) [ "$#" -ge 2 ] || { echo "--binary needs a path" >&2; exit 2; }; BINARY=$2; shift 2 ;;
     --web-dir) [ "$#" -ge 2 ] || { echo "--web-dir needs a path" >&2; exit 2; }; WEB_DIR=$2; shift 2 ;;
+    --version) [ "$#" -ge 2 ] || { echo "--version needs a tag" >&2; exit 2; }; VERSION=$2; FORCE_RELEASE=1; shift 2 ;;
     --listen-addr) [ "$#" -ge 2 ] || { echo "--listen-addr needs a value" >&2; exit 2; }; LISTEN_ADDR=$2; shift 2 ;;
     --token) [ "$#" -ge 2 ] || { echo "--token needs a value" >&2; exit 2; }; TOKEN=$2; shift 2 ;;
     --no-start) NO_START=1; shift ;;
@@ -50,6 +66,11 @@ while [ "$#" -gt 0 ]; do
 done
 
 fail() { echo "error: $*" >&2; exit 1; }
+early_cleanup() {
+  if [ -n "${RELEASE_TMP:-}" ]; then
+    rm -rf "$RELEASE_TMP"
+  fi
+}
 
 [ "$(id -u)" -eq 0 ] || fail "run as root: sudo $0 $*"
 [ -d /run/systemd/system ] || fail "systemd is required"
@@ -57,18 +78,86 @@ for cmd in install cp mv rm mkdir chmod chown systemctl useradd groupadd getent 
   command -v "$cmd" >/dev/null 2>&1 || fail "required command not found: $cmd"
 done
 
-if [ -z "$BINARY" ]; then
-  BINARY="$ROOT/bin/kytkin-hub"
+RELEASE_MODE=0
+if [ "$FORCE_RELEASE" -eq 1 ] || [ -z "$ROOT" ]; then
+  RELEASE_MODE=1
 fi
-[ -f "$BINARY" ] && [ -x "$BINARY" ] || fail "binary not found or not executable: $BINARY"
+
+release_base_for() {
+  local version=$1 tag
+  if [ -n "$version" ]; then
+    tag=$version
+    case "$tag" in v*) ;; *) tag="v$tag" ;; esac
+    if [ -n "${KYTKIN_RELEASE_BASE:-}" ]; then
+      printf '%s' "$KYTKIN_RELEASE_BASE"
+    else
+      printf 'https://github.com/jonnevuorela/kytkin/releases/download/%s' "$tag"
+    fi
+  else
+    printf '%s' "$RELEASE_LATEST_BASE"
+  fi
+}
+
+download_file() {
+  local url=$1 dest=$2
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --retry 2 -o "$dest" "$url" || fail "download failed: $url"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -qO "$dest" "$url" || fail "download failed: $url"
+  else
+    fail "curl or wget is required to download release assets"
+  fi
+}
+
+if [ "$RELEASE_MODE" -eq 1 ]; then
+  command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || fail "curl or wget is required for release installation"
+  for cmd in tar sha256sum uname; do
+    command -v "$cmd" >/dev/null 2>&1 || fail "required command not found: $cmd"
+  done
+  case "$(uname -m)" in
+    x86_64|amd64) arch=amd64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) fail "unsupported architecture: $(uname -m)" ;;
+  esac
+  RELEASE_BASE=$(release_base_for "$VERSION")
+  RELEASE_TMP=$(mktemp -d "${TMPDIR:-/tmp}/kytkin-hub-release.XXXXXX")
+  trap early_cleanup EXIT
+  download_file "$RELEASE_BASE/SHA256SUMS" "$RELEASE_TMP/SHA256SUMS"
+  for asset in "kytkin-hub-linux-$arch" "kytkin-web.tar.gz" "kytkin-catalog.tar.gz" "kytkin-hub.service"; do
+    grep -q "  $asset\$" "$RELEASE_TMP/SHA256SUMS" || fail "release SHA256SUMS has no entry for $asset"
+    download_file "$RELEASE_BASE/$asset" "$RELEASE_TMP/$asset"
+  done
+  grep -E "  (kytkin-hub-linux-$arch|kytkin-web.tar.gz|kytkin-catalog.tar.gz|kytkin-hub.service)\$" "$RELEASE_TMP/SHA256SUMS" > "$RELEASE_TMP/selected.sha"
+  (cd "$RELEASE_TMP" && sha256sum -c selected.sha >/dev/null) || fail "release checksum verification failed"
+  mkdir -p "$RELEASE_TMP/web" "$RELEASE_TMP/catalog"
+  tar -xzf "$RELEASE_TMP/kytkin-web.tar.gz" -C "$RELEASE_TMP/web"
+  tar -xzf "$RELEASE_TMP/kytkin-catalog.tar.gz" -C "$RELEASE_TMP/catalog"
+  BINARY="$RELEASE_TMP/kytkin-hub-linux-$arch"
+  WEB_DIR="$RELEASE_TMP/web"
+  CATALOG_SRC="$RELEASE_TMP/catalog"
+  UNIT_SRC="$RELEASE_TMP/kytkin-hub.service"
+else
+  if [ -z "$BINARY" ]; then
+    BINARY="$ROOT/bin/kytkin-hub"
+  fi
+  if [ -z "$WEB_DIR" ]; then
+    WEB_DIR="$ROOT/client/web/dist"
+  fi
+  CATALOG_SRC="$ROOT/services"
+  UNIT_SRC="$ROOT/deploy/systemd/kytkin-hub.service"
+fi
+
+[ -f "$BINARY" ] || fail "binary not found: $BINARY"
 BINARY=$(cd "$(dirname "$BINARY")" && pwd)/$(basename "$BINARY")
+if [ "$RELEASE_MODE" -eq 1 ]; then
+  chmod 0755 "$BINARY"
+fi
+[ -x "$BINARY" ] || fail "binary is not executable: $BINARY"
 "$BINARY" --version >/dev/null 2>&1 || fail "binary cannot run: $BINARY"
 
-if [ -z "$WEB_DIR" ]; then
-  WEB_DIR="$ROOT/client/web/dist"
-fi
 [ -f "$WEB_DIR/index.html" ] || fail "web panel not found at $WEB_DIR (run 'make build-web' with pnpm installed, or pass --web-dir)"
-CATALOG_SRC="$ROOT/services"
+[ -f "$UNIT_SRC" ] || fail "systemd unit not found: $UNIT_SRC"
+CATALOG_SRC=$(cd "$CATALOG_SRC" && pwd)
 [ -d "$CATALOG_SRC" ] || fail "service catalog directory not found: $CATALOG_SRC"
 catalog_count=0
 for dir in "$CATALOG_SRC"/*/; do
@@ -223,6 +312,9 @@ cleanup() {
     rollback
   fi
   rm -rf "$BACKUP"
+  if [ -n "${RELEASE_TMP:-}" ]; then
+    rm -rf "$RELEASE_TMP"
+  fi
   exit "$rc"
 }
 trap cleanup EXIT
@@ -268,7 +360,7 @@ for dir in "$CATALOG_SRC"/*/; do
 done
 chmod -R a+rX "$CATALOG_TARGET"
 
-install -m 0644 "$ROOT/deploy/systemd/kytkin-hub.service" "$UNIT_FILE"
+install -m 0644 "$UNIT_SRC" "$UNIT_FILE"
 
 if [ ! -f "$ENV_FILE" ]; then
   cat > "$ENV_FILE" <<EOF
@@ -379,6 +471,7 @@ case "$LISTEN_ADDR" in
     echo "If the Node reaches the Hub through Tailscale or another interface, pass that address instead."
     ;;
 esac
+node_install_base=$(release_base_for "$VERSION")
 echo
 echo "Copy this ready command to the Node machine:"
-echo "  sudo scripts/install-node.sh --hub-url $HUB_URL --token $TOKEN"
+echo "  curl -fsSL $node_install_base/install-node.sh | sudo bash -s -- --hub-url $HUB_URL --token $TOKEN"

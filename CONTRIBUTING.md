@@ -9,13 +9,17 @@
 - One concern per commit.
 
 Prefixes follow the common convention (`feat:`, `fix:`, `docs:`, `ci:`,
-`refactor:`, `test:`, `chore:`). Release Please uses them to version the
-components under `protocol/`, `servicespec/`, `wol/`, `hub/`, `node/`, `client/`,
-`decky/` and `deploy/`.
+`refactor:`, `test:`, `chore:`).
+
+## Releases
+
+Releases are cut from tags. Push a tag such as `v0.2.0` to run the release
+workflow. It builds all Hub, Node, web, catalog, deploy and Decky assets and
+creates a GitHub release.
 
 ## Code
 
-- Go: standard library first, keep packages small; the Hub owns state and the Node owns host I/O.
+- Go: standard library first, keep packages small. The Hub owns state and the Node owns host I/O.
 - TypeScript/React: strict mode, shared UI lives in `client/core`.
 - Device or user specific values never belong in the repository. Use the
   environment variables documented in `.env.example` and example files.

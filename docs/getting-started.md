@@ -4,79 +4,67 @@ Kytkin has two parts: the **Hub** runs on a server and serves the panel, and
 one **Node** runs on the machine you want to control. The Node opens an
 outbound connection to the Hub, so it needs no inbound firewall ports.
 
-## 1. Build
+Installers come from the latest GitHub release. They download and verify
+release assets, check dependencies first and roll back on failure. Build and
+development instructions are in [building.md](building.md).
 
-Requirements: Go 1.27+, Node 22+, pnpm 12+, Docker on the managed machine.
-
-```sh
-make build
-```
-
-`make build` checks for Go, Node and pnpm before starting and installs the
-JavaScript workspace dependencies with `pnpm install --frozen-lockfile`.
-Binaries are written to `bin/kytkin-hub` and `bin/kytkin-node`, and the web
-panel to `client/web/dist`. If pnpm is unavailable, `make build-go` builds only
-the Go binaries. Build the web panel on another machine with `make build-web`
-and pass its directory to `install-hub.sh --web-dir DIR`.
-
-## 2. Install the Hub
+## 1. Install the Hub
 
 Run on the server:
 
 ```sh
-sudo scripts/install-hub.sh --listen-addr 0.0.0.0:8788
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-hub.sh \
+  | sudo bash -s -- --listen-addr "$(tailscale ip -4):8788"
 ```
 
-`install-hub.sh` validates all dependencies first, installs atomically and rolls
-back on failure. It generates a random access token, writes
-`/etc/kytkin/hub.env`, enables and starts `kytkin-hub`, and prints the token for
-copying to the Node and clients. The default listen address is
-`127.0.0.1:8788`. Choose a LAN address such as `0.0.0.0:8788` or a Tailscale
-address (`tailscale ip -4`) if other machines connect directly. Use `sudoedit
-/etc/kytkin/hub.env` for manual edits.
+The installer generates a random token, writes `/etc/kytkin/hub.env`, enables
+and starts `kytkin-hub`, and prints the token and Hub URL. It also prints a
+ready Node install command. The default listen address is `127.0.0.1:8788`.
+Choose a LAN address such as `0.0.0.0:8788` or a Tailscale address if other
+machines connect directly. Use `sudoedit /etc/kytkin/hub.env` for manual edits.
+Use `--version v0.2.0` to install a pinned release.
 
-## 3. Install the Node
+## 2. Install the Node
 
-Run on the managed machine using the ready command printed at the end of
-`install-hub.sh`:
+Run the ready command printed at the end of `install-hub.sh` on the managed
+machine. Its general form is:
 
 ```sh
-sudo scripts/install-node.sh --hub-url http://<HUB-ADDRESS>:8788 --token <TOKEN>
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-node.sh \
+  | sudo bash -s -- --hub-url http://<HUB-ADDRESS>:8788 --token <TOKEN>
 ```
 
 Copy the real URL and token from the Hub installer output. Values containing
-`<...>` placeholders are rejected before any changes are made. Without flags
-the script reuses `/etc/kytkin/node.env` or prompts for values on a terminal.
-It validates systemd, Docker and the Compose plugin, rolls back on failure,
-prints the detected Node interface and MAC, and enables/starts the service.
-Give the MAC to the Hub by setting `KYTKIN_NODE_MAC` with `sudoedit
-/etc/kytkin/hub.env`, or let the Hub learn it automatically from the Node's
-first check-in.
+`<...>` placeholders are rejected before any changes are made. It validates
+systemd, Docker and the Compose plugin, rolls back on failure, prints the
+detected Node interface and MAC, and enables/starts the service. Give the MAC
+to the Hub by setting `KYTKIN_NODE_MAC` with `sudoedit /etc/kytkin/hub.env`, or
+let the Hub learn it automatically from the Node's first check-in.
 
 The Node stores installed services under `/etc/kytkin/services/` and state
 under `/var/lib/kytkin/`. On first start it copies the shipped `stream` and
 `llm` packages into `/etc/kytkin/services/` in the disabled state.
 
-Power commands are selected automatically: Omarchy uses `omarchy-system` for
+Power commands are selected automatically. Omarchy uses `omarchy-system` for
 reboot and shutdown when an active desktop session is present, and falls back
 to `systemctl`. `KYTKIN_SUSPEND_CMD`, `KYTKIN_REBOOT_CMD` and
 `KYTKIN_POWEROFF_CMD` override the defaults.
 
-## 4. Open the panel
+## 3. Open the panel
 
 Open the Hub URL in a browser and enter the access token. The **Overview** tab
 shows power state, Wake/Sleep/Restart/Power off, active sleep inhibitors and the
 event log. The **Services** tab lists installed services. The **Store** tab
 lists bundled packages. The **Docs** tab repeats the core guide in the panel.
 
-## 5. Stream service
+## 4. Stream service
 
 The `stream` service wraps Wolf + Moonlight. Open **Services → Stream → Edit**
-and set the Environment values:
+and check the Environment values:
 
 | Value | Purpose |
 | --- | --- |
-| `WOLF_STEAM_LIBRARY` | Host Steam directory containing `steamapps`. It defaults to `~/.steam/steam`, resolved by the host hook with a `~/.local/share/Steam` fallback |
+| `WOLF_STEAM_LIBRARY` | Host Steam directory containing `steamapps`. Defaults to `~/.steam/steam`, resolved by the host hook with a `~/.local/share/Steam` fallback |
 | `WOLF_RENDER_NODE` | GPU render node, usually `/dev/dri/renderD128` |
 | `WOLF_IMAGE_TAG` | Wolf image tag, e.g. `stable` |
 | `KYTKIN_WOLF_HOSTNAME_PREFIX` | Container hostname prefix, default `kytkin` |
@@ -92,20 +80,20 @@ stay running while streaming.
 Pair Moonlight once in desktop mode:
 
 ```sh
-sudo scripts/wolf-pair.sh
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/wolf-pair.sh | sudo bash
 ```
 
 Or read the pairing URL from the Stream container logs. While a Wolf session
 container is active, the Node inhibits sleep and Omarchy's idle/lock cycle.
 
-## 6. LLM service
+## 5. LLM service
 
 The `llm` service is a generic Compose wrapper around an OpenAI-compatible
 server (Strata). Edit its image, host port and model directory in the
 Environment tab, then press **Start**. It runs as an ordinary service and is
 served directly on the host port you configure.
 
-## 7. Adding services
+## 6. Adding services
 
 - **Store**: packages under `services/` in the Kytkin repository. Adding one is
   a pull request that adds a directory and keeps `docker compose config`
@@ -114,23 +102,16 @@ served directly on the host port you configure.
   service. The editor builds the Compose file from forms. It is not a text
   editor. Saves are validated and the previous files are kept as `.bak`.
 - **Host hooks**: if a service needs host integration beyond Compose, the
-  package includes `host/install` (and optionally `host/activity`).
+  package includes `host/install` and optionally `host/activity`.
 
 See [service-development.md](service-development.md) for the package format and
 [networking.md](networking.md) for network options.
 
-## 8. Uninstall
-
-On the managed machine:
+## 7. Uninstall
 
 ```sh
-sudo scripts/uninstall-node.sh
-```
-
-On the Hub server:
-
-```sh
-sudo scripts/uninstall-hub.sh
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/uninstall-node.sh | sudo bash
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/uninstall-hub.sh | sudo bash
 ```
 
 The Node script stops installed Compose projects and removes the Node unit,

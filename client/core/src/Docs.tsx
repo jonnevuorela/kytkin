@@ -12,6 +12,24 @@ export function Docs() {
       </section>
 
       <section className="kt-panel kt-docs__section">
+        <h2 className="kt-h2">Installing</h2>
+        <p className="kt-copy">
+          Installers are downloaded from the latest GitHub release and verify release checksums.
+        </p>
+        <pre className="kt-code kt-docs__code">{`curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-hub.sh \\
+  | sudo bash -s -- --listen-addr "$(tailscale ip -4):8788"`}</pre>
+        <p className="kt-copy">
+          The Hub installer prints a ready Node command with the real Hub URL and token.
+        </p>
+        <pre className="kt-code kt-docs__code">{`curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-node.sh \\
+  | sudo bash -s -- --hub-url http://<HUB-ADDRESS>:8788 --token <TOKEN>`}</pre>
+        <p className="kt-copy">
+          Placeholder values in angle brackets are rejected. Uninstall uses the same pattern with
+          <code>uninstall-hub.sh</code> and <code>uninstall-node.sh</code>.
+        </p>
+      </section>
+
+      <section className="kt-panel kt-docs__section">
         <h2 className="kt-h2">Power</h2>
         <ul className="kt-docs__list">
           <li>

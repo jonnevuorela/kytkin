@@ -14,80 +14,54 @@ health monitoring, host setup hooks and sleep inhibition around them.
 Kytkin does not require Kubernetes or Tailscale. Tailscale, WireGuard and plain
 LAN networking all work. See [docs/networking.md](docs/networking.md).
 
-## Components
+## Install
 
-| Path | Role |
-| --- | --- |
-| `protocol/` | Shared wire types |
-| `wol/` | Wake-on-LAN packets |
-| `servicespec/` | Service package metadata reader |
-| `hub/` | Hub API, SSE stream, Store catalog, web panel server |
-| `node/` | Power commands, service reconciler, host hooks, sleep inhibition |
-| `client/core` | React UI shared by the web and desktop clients |
-| `client/web` | Installable web panel |
-| `client/desktop` | Electron shell |
-| `decky/` | Optional Decky Loader plugin |
-| `services/` | Shipped service packages: `stream`, `llm`, `example` |
-| `deploy/` | systemd units and environment templates |
-| `scripts/` | Hub/Node install and Moonlight pairing helpers |
-| `docs/` | Setup, service development and networking guides |
-
-## Quick start
-
-Requirements: Go 1.27+, Node 22+, pnpm 12+.
-
-```sh
-make build     # requires go, node and pnpm
-make mock
-```
-
-Web builds run `pnpm install --frozen-lockfile` automatically. To build only
-the Go binaries without pnpm, run `make build-go`.
-
-`make mock` runs the Hub with a simulated Node on `http://127.0.0.1:8788` using
-token `dev` and the service catalog from `services/`. Open the web UI with:
-
-```sh
-pnpm --filter @kytkin/web dev
-```
-
-For the production web build served by the Hub:
-
-```sh
-make build
-KYTKIN_TOKEN=dev KYTKIN_CATALOG_DIR="$PWD/services" \
-KYTKIN_WEB_DIR="$PWD/client/web/dist" ./bin/kytkin-hub --mock
-```
-
-## Install on real machines
-
-Full instructions are in [docs/getting-started.md](docs/getting-started.md).
+Installers are downloaded from the latest GitHub release. They verify the
+release checksums, check dependencies first and roll back on failure.
 
 Hub on a server:
+
+```sh
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-hub.sh \
+  | sudo bash -s -- --listen-addr "$(tailscale ip -4):8788"
+```
+
+The Hub installer generates a random token, prints the URL and token, and
+prints a ready Node install command. Copy that command to the Node machine.
+The general form is:
+
+```sh
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-node.sh \
+  | sudo bash -s -- --hub-url http://<HUB-ADDRESS>:8788 --token <TOKEN>
+```
+
+Placeholder values in angle brackets are rejected. The Node installer validates
+systemd and Docker, prints the detected Node MAC and starts the service. The
+Hub learns the MAC automatically on check-in, or you can set
+`KYTKIN_NODE_MAC` in `/etc/kytkin/hub.env` with `sudoedit`.
+
+To install a pinned release, add `--version v0.2.0` or download the script from
+`releases/download/v0.2.0/install-hub.sh`.
+
+On a checkout, the same scripts install local build output:
 
 ```sh
 sudo scripts/install-hub.sh --listen-addr 0.0.0.0:8788
 ```
 
-The installer generates a random token, prints it for copying, writes
-`/etc/kytkin/hub.env`, and rolls back on failure. The default listen address is
-`127.0.0.1:8788`. Use a LAN or Tailscale address when the Node connects from
-another machine.
-
-Node on the managed machine. Copy the complete ready command printed by
-`install-hub.sh`. These placeholders are rejected if pasted unchanged:
+## Uninstall
 
 ```sh
-sudo scripts/install-node.sh --hub-url http://<HUB-ADDRESS>:8788 --token <TOKEN>
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/uninstall-node.sh \
+  | sudo bash
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/uninstall-hub.sh \
+  | sudo bash
 ```
 
-The Node installer validates systemd and Docker, prints the detected Node MAC
-and enables the service. The Hub learns the MAC automatically on check-in, or
-you can set `KYTKIN_NODE_MAC` in `/etc/kytkin/hub.env` with `sudoedit`.
-
-Services are managed from the web panel. `Stream` and `LLM` are preinstalled in
-the disabled state. Custom services can be created with the visual editor, and
-Store packages are installed from the `services/` catalog.
+The Node script stops installed Compose projects and removes the Node unit,
+binary, catalog, config, state, udev rules and `/etc/wolf`. The Hub script
+removes the Hub unit, binary, web panel, catalog, config, state and service
+user.
 
 ## Service packages
 
@@ -105,18 +79,31 @@ services:
     restart: unless-stopped
 ```
 
-Host-specific work belongs in optional `host/install`, `host/uninstall` and
-`host/activity` scripts inside the package. The full format, editor rules and
-Store policy are documented in [docs/service-development.md](docs/service-development.md)
-and in the **Docs** tab of the web panel.
+`Stream` and `LLM` are shipped as service packages and start disabled. Custom
+services can be created with the visual editor and Store packages are
+installed from the `services/` catalog. Host-specific work belongs in optional
+`host/install`, `host/uninstall` and `host/activity` scripts inside the package.
+See [docs/service-development.md](docs/service-development.md).
 
-## Uninstall
+## Components
 
-```sh
-sudo scripts/uninstall-node.sh
-sudo scripts/uninstall-hub.sh
-```
+| Path | Role |
+| --- | --- |
+| `protocol/` | Shared wire types |
+| `wol/` | Wake-on-LAN packets |
+| `servicespec/` | Service package metadata reader |
+| `hub/` | Hub API, SSE stream, Store catalog, web panel server |
+| `node/` | Power commands, service reconciler, host hooks, sleep inhibition |
+| `client/core` | React UI shared by the web and desktop clients |
+| `client/web` | Installable web panel |
+| `client/desktop` | Electron shell |
+| `decky/` | Optional Decky Loader plugin |
+| `services/` | Shipped service packages: `stream`, `llm`, `example` |
+| `deploy/` | systemd units and environment templates |
+| `scripts/` | Install, uninstall, release and Moonlight pairing helpers |
+| `docs/` | Setup, building, service development and networking guides |
 
-The scripts stop and remove the service, binaries, catalog, configuration and
-state. The Node script also stops installed Compose projects and removes the
-Kytkin udev rules and `/etc/wolf`.
+## Development
+
+Build and test instructions are in [docs/building.md](docs/building.md) and
+[getting-started.md](docs/getting-started.md) covers day-to-day usage.
