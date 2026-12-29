@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { callable, definePlugin } from '@decky/api';
-import { ButtonItem, PanelSection, PanelSectionRow, TextField } from '@decky/ui';
+import { ButtonItem, ConfirmModal, PanelSection, PanelSectionRow, TextField, showModal } from '@decky/ui';
+import { ClutchIcon } from '@kytkin/core/client';
 import type { ClientConfig, ConnectionState, PowerAction, ServiceStatus, Status } from '@kytkin/core/client';
 
 const STORAGE_KEY = 'kytkin.config.v1';
@@ -17,8 +18,31 @@ interface MoonlightResult {
   error?: string;
 }
 
+interface UpdateResult {
+  ok: boolean;
+  current_version?: string;
+  latest_version?: string | null;
+  has_update?: boolean;
+  tag_name?: string;
+  html_url?: string;
+  asset_name?: string;
+  asset_url?: string;
+  message?: string;
+  error?: string;
+}
+
+interface DownloadResult {
+  ok: boolean;
+  path?: string;
+  name?: string;
+  error?: string;
+}
+
 const proxyCall = callable<[string, string, string, string, string], ProxyResult>('proxy');
 const launchMoonlight = callable<[], MoonlightResult>('launch_moonlight');
+const checkUpdate = callable<[], UpdateResult>('check_update');
+const downloadUpdate = callable<[string, string], DownloadResult>('download_update');
+const openUpdatePage = callable<[string], MoonlightResult>('open_update_page');
 
 function loadConfig(): ClientConfig | null {
   try {
@@ -29,7 +53,7 @@ function loadConfig(): ClientConfig | null {
       return { baseUrl: data.baseUrl, token: data.token };
     }
   } catch {
-    // ignore broken config
+    // ignore broken storage
   }
   return null;
 }
@@ -62,6 +86,278 @@ async function api(cfg: ClientConfig, method: string, path: string, body?: unkno
   return text ? JSON.parse(text) : null;
 }
 
+type IconName =
+  | 'wake'
+  | 'moon'
+  | 'restart'
+  | 'power'
+  | 'launch'
+  | 'settings'
+  | 'update'
+  | 'chip'
+  | 'stream'
+  | 'close'
+  | 'check'
+  | 'warn';
+
+function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
+  const common = {
+    width: size,
+    height: size,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.8,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+  };
+  switch (name) {
+    case 'wake':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="4.2" />
+          <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6" />
+        </svg>
+      );
+    case 'moon':
+      return (
+        <svg {...common}>
+          <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z" />
+        </svg>
+      );
+    case 'restart':
+      return (
+        <svg {...common}>
+          <path d="M20 12a8 8 0 1 1-2.3-5.6" />
+          <path d="M20 4v5h-5" />
+        </svg>
+      );
+    case 'power':
+      return (
+        <svg {...common}>
+          <path d="M12 3v9" />
+          <path d="M6.5 6.5a8 8 0 1 0 11 0" />
+        </svg>
+      );
+    case 'launch':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="m10 8 6 4-6 4z" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case 'settings':
+      return (
+        <svg {...common}>
+          <path d="M4 7h8M16 7h4M4 17h4M12 17h8M4 12h16" />
+          <circle cx="14" cy="7" r="2" />
+          <circle cx="10" cy="17" r="2" />
+          <circle cx="12" cy="12" r="2" />
+        </svg>
+      );
+    case 'update':
+      return (
+        <svg {...common}>
+          <path d="M20 12a8 8 0 0 1-14.2 4.9M4 12a8 8 0 0 1 14.2-4.9" />
+          <path d="M20 4v5h-5M4 20v-5h5" />
+        </svg>
+      );
+    case 'chip':
+      return (
+        <svg {...common}>
+          <rect x="7" y="7" width="10" height="10" rx="2" />
+          <path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4" />
+          <circle cx="12" cy="12" r="2" />
+        </svg>
+      );
+    case 'stream':
+      return (
+        <svg {...common}>
+          <rect x="3" y="4" width="18" height="12" rx="2.2" />
+          <path d="M8 20h8M12 16v4" />
+          <path d="m10 8 5 2-5 2z" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case 'close':
+      return (
+        <svg {...common}>
+          <path d="m6 6 12 12M18 6 6 18" />
+        </svg>
+      );
+    case 'check':
+      return (
+        <svg {...common}>
+          <path d="m5 12.5 4.5 4.5L19 7" />
+        </svg>
+      );
+    case 'warn':
+      return (
+        <svg {...common}>
+          <path d="m12 3 9 16H3L12 3Z" />
+          <path d="M12 9v5" />
+          <circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none" />
+        </svg>
+      );
+  }
+}
+
+interface ActionButtonProps {
+  icon?: IconName;
+  label: string;
+  description?: string;
+  onClick: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+}
+
+function ActionButton({ icon, label, description, onClick, disabled = false, danger = false }: ActionButtonProps) {
+  return (
+    <ButtonItem layout="below" onClick={onClick} disabled={disabled}>
+      <span className={`k-action ${danger ? 'k-action-danger' : ''}`}>
+        {icon && (
+          <span className="k-action-icon">
+            <Icon name={icon} size={19} />
+          </span>
+        )}
+        <span className="k-action-copy">
+          <span className="k-action-title">{label}</span>
+          {description && <span className="k-action-desc">{description}</span>}
+        </span>
+      </span>
+    </ButtonItem>
+  );
+}
+
+const STYLES = `
+.k-root {
+  --k-text: #f4f7fa;
+  --k-muted: rgba(232, 241, 250, 0.62);
+  --k-accent: #f0a24a;
+  --k-accent-rgb: 240, 162, 74;
+  box-sizing: border-box;
+  width: calc(100% - 4px);
+  max-width: calc(100% - 4px);
+  margin: 0 auto;
+  overflow-x: hidden;
+  overflow-x: clip;
+  padding: 4px 0 16px;
+  color: var(--k-text);
+  font-family: inherit;
+}
+.k-root *,
+.k-root *::before,
+.k-root *::after { box-sizing: border-box; }
+.k-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  color: inherit;
+}
+.k-action-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--k-accent);
+  background: rgba(var(--k-accent-rgb), 0.14);
+  border: 1px solid rgba(var(--k-accent-rgb), 0.28);
+}
+.k-action-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.k-action-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: inherit;
+}
+.k-action-desc {
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: inherit;
+  opacity: 0.66;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.k-action-danger .k-action-icon {
+  color: #f07171;
+  background: rgba(240, 113, 113, 0.14);
+  border-color: rgba(240, 113, 113, 0.3);
+}
+.k-tone-amber { --k-accent: #f0a24a; --k-accent-rgb: 240, 162, 74; }
+.k-tone-sage { --k-accent: #63d19a; --k-accent-rgb: 99, 209, 154; }
+.k-tone-red { --k-accent: #f07171; --k-accent-rgb: 240, 113, 113; }
+.k-tone-steel { --k-accent: #9aa8b8; --k-accent-rgb: 154, 168, 184; }
+.k-hero {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  margin: 4px 0 10px;
+  padding: 15px 16px 13px;
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 150% at 100% 0%, rgba(var(--k-accent-rgb), 0.22), transparent 55%),
+    linear-gradient(150deg, rgba(29, 36, 45, 0.98), rgba(14, 18, 23, 0.99));
+  border: 1px solid rgba(var(--k-accent-rgb), 0.34);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.k-hero-row { display: flex; align-items: center; gap: 13px; }
+.k-hero-icon {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  color: var(--k-accent);
+  background: rgba(var(--k-accent-rgb), 0.14);
+  border: 1px solid rgba(var(--k-accent-rgb), 0.32);
+  box-shadow: inset 0 0 18px rgba(var(--k-accent-rgb), 0.12);
+}
+.k-hero-copy { flex: 1; min-width: 0; }
+.k-conn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--k-muted);
+}
+.k-conn-dot { width: 7px; height: 7px; border-radius: 50%; background: #9aa8b8; flex: none; }
+.k-conn-online .k-conn-dot { background: #63d19a; box-shadow: 0 0 8px rgba(99, 209, 154, 0.8); }
+.k-conn-connecting .k-conn-dot { background: #f0a24a; }
+.k-conn-offline .k-conn-dot, .k-conn-auth_error .k-conn-dot { background: #f07171; }
+.k-hero-title { font-size: 22px; font-weight: 700; line-height: 1.12; letter-spacing: -0.01em; color: var(--k-text); }
+.k-hero-detail { margin-top: 4px; font-size: 13px; line-height: 1.35; color: var(--k-muted); overflow-wrap: anywhere; }
+.k-bar { height: 4px; margin-top: 12px; border-radius: 99px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.k-bar-fill { display: block; height: 100%; width: 34%; border-radius: inherit; background: var(--k-accent); box-shadow: 0 0 10px rgba(var(--k-accent-rgb), 0.55); animation: k-scan 1.15s ease-in-out infinite; }
+.k-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; font-size: 11.5px; line-height: 1.3; color: rgba(232, 241, 250, 0.48); }
+.k-meta b { font-weight: 600; color: var(--k-muted); }
+.k-spinner { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.18); border-top-color: var(--k-accent); animation: k-spin 0.7s linear infinite; }
+.k-alert { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(240, 113, 113, 0.42); background: rgba(240, 113, 113, 0.12); color: #ffdada; font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.k-alert-warn { border-color: rgba(240, 162, 74, 0.4); background: rgba(240, 162, 74, 0.11); color: #ffe5c4; }
+.k-code { display: block; margin-top: 4px; padding: 7px 9px; border-radius: 7px; background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 255, 255, 0.08); font-family: ui-monospace, monospace; font-size: 12px; color: var(--k-text); overflow-wrap: anywhere; user-select: text; }
+@keyframes k-spin { to { transform: rotate(360deg); } }
+@keyframes k-scan { 0% { transform: translateX(-120%); } 100% { transform: translateX(330%); } }
+@media (prefers-reduced-motion: reduce) {
+  .k-root *, .k-root *::before, .k-root *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+}
+`;
+
 const PRESENCE_LABEL: Record<Status['presence'], string> = {
   ONLINE: 'Online',
   WAKING: 'Waking up',
@@ -69,12 +365,47 @@ const PRESENCE_LABEL: Record<Status['presence'], string> = {
   OFFLINE: 'Offline',
 };
 
-function RowButton({ label, onClick, disabled = false }: { label: string; onClick: () => void; disabled?: boolean }) {
-  return (
-    <ButtonItem layout="below" onClick={onClick} disabled={disabled}>
-      <span style={{ fontWeight: 600 }}>{label}</span>
-    </ButtonItem>
-  );
+const CONNECTION_LABEL: Record<ConnectionState, string> = {
+  connecting: 'Connecting',
+  online: 'Hub connected',
+  offline: 'Hub unreachable',
+  auth_error: 'Token rejected',
+};
+
+function toneFor(status: Status | null, connection: ConnectionState): string {
+  if (connection === 'offline' || connection === 'auth_error') return 'red';
+  if (!status) return 'amber';
+  switch (status.presence) {
+    case 'ONLINE':
+      return 'sage';
+    case 'WAKING':
+      return 'amber';
+    case 'SLEEP':
+      return 'steel';
+    default:
+      return 'red';
+  }
+}
+
+function heroDetail(status: Status | null, connection: ConnectionState): string {
+  if (!status) {
+    return connection === 'offline' ? 'Check the Hub URL and that kytkin-hub is running.' : 'Waiting for the first status update.';
+  }
+  if (connection === 'offline') return 'Showing the last known state. Retrying automatically.';
+  if (status.last_error) return status.last_error;
+  if (status.inhibitors && status.inhibitors.length > 0) {
+    return `Awake: ${status.inhibitors.map((i) => i.detail || i.kind).join(', ')}`;
+  }
+  switch (status.presence) {
+    case 'ONLINE':
+      return status.node_hostname ? `Node ${status.node_hostname}` : 'Machine is awake and reachable.';
+    case 'WAKING':
+      return 'Wake-on-LAN sent. Waiting for the Node.';
+    case 'SLEEP':
+      return 'Machine is suspended. Use Wake machine to boot it.';
+    default:
+      return status.last_seen ? `Last seen ${new Date(status.last_seen).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'No check-in yet.';
+  }
 }
 
 function Content() {
@@ -86,6 +417,9 @@ function Content() {
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [selectedService, setSelectedService] = useState<string | null>(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [updateText, setUpdateText] = useState('Check GitHub releases for a newer plugin.');
 
   const refresh = useCallback(async (current: ClientConfig) => {
     try {
@@ -108,13 +442,14 @@ function Content() {
     return () => clearInterval(id);
   }, [cfg, editing, refresh]);
 
-  const run = async (label: string, action: () => Promise<unknown>) => {
+  const run = async (label: string, action: () => Promise<unknown>, done?: () => void) => {
     if (!cfg || busy) return;
     setBusy(label);
     setError(null);
     try {
       await action();
       await refresh(cfg);
+      done?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Request failed');
     } finally {
@@ -141,24 +476,121 @@ function Content() {
 
   const power = (action: PowerAction) => {
     if (!cfg) return;
-    void run(action, () => api(cfg, 'POST', '/api/v1/power', { action }));
+    const runPower = () => void run(action, () => api(cfg, 'POST', '/api/v1/power', { action }));
+    if (action === 'reboot' || action === 'poweroff') {
+      const label = action === 'reboot' ? 'Restart' : 'Power off';
+      showModal(
+        <ConfirmModal
+          strTitle={label}
+          strDescription={`${label} the managed machine?`}
+          strOKButtonText={label}
+          strCancelButtonText="Cancel"
+          onOK={runPower}
+        />,
+      );
+      return;
+    }
+    runPower();
   };
 
   const serviceAction = (svc: ServiceStatus, action: 'start' | 'stop' | 'restart') => {
     if (!cfg) return;
-    void run(`${svc.name}:${action}`, () => api(cfg, 'POST', `/api/v1/services/${encodeURIComponent(svc.name)}/${action}`));
+    void run(`${svc.name}:${action}`, () =>
+      api(cfg, 'POST', `/api/v1/services/${encodeURIComponent(svc.name)}/${action}`),
+    );
+  };
+
+  const launch = () => {
+    void launchMoonlight().then((res) => {
+      if (!res.ok) setError(res.error ?? 'Could not launch Moonlight');
+    });
+  };
+
+  const downloadUpdateAsset = async (url: string, filename: string) => {
+    setUpdateBusy(true);
+    setError(null);
+    try {
+      const result = await downloadUpdate(url, filename);
+      if (!result.ok) throw new Error(result.error ?? 'Download failed');
+      showModal(
+        <ConfirmModal
+          strTitle="Update downloaded"
+          strDescription={`Install ${result.name ?? filename} from ~/Downloads using Decky Loader → Developer → Install from ZIP.`}
+          strOKButtonText="OK"
+          onOK={() => undefined}
+        />,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Download failed');
+    } finally {
+      setUpdateBusy(false);
+    }
+  };
+
+  const checkForUpdates = async () => {
+    if (updateBusy) return;
+    setUpdateBusy(true);
+    setError(null);
+    setUpdateText('Checking GitHub releases…');
+    try {
+      const result = await checkUpdate();
+      if (!result.ok) throw new Error(result.error ?? 'Update check failed');
+      const current = result.current_version ?? '?';
+      if (result.has_update && result.latest_version) {
+        const latest = result.latest_version;
+        setUpdateText(`v${latest} available (installed v${current})`);
+        const assetUrl = result.asset_url;
+        const assetName = result.asset_name ?? `kytkin-decky-v${latest}.zip`;
+        showModal(
+          <ConfirmModal
+            strTitle={`Update v${latest} available`}
+            strDescription={`Installed v${current}. ${
+              assetUrl
+                ? `Download ${assetName} to ~/Downloads and install it from Decky Loader → Developer → Install from ZIP.`
+                : 'Open the GitHub release page to download the latest ZIP.'
+            }`}
+            strOKButtonText={assetUrl ? 'Download ZIP' : 'Open release'}
+            strCancelButtonText="Later"
+            onOK={() => {
+              if (assetUrl) void downloadUpdateAsset(assetUrl, assetName);
+              else if (result.html_url) void openUpdatePage(result.html_url);
+            }}
+          />,
+        );
+      } else if (result.latest_version) {
+        setUpdateText(`Up to date (v${current})`);
+      } else {
+        setUpdateText(`${result.message ?? 'No release found'} (installed v${current})`);
+      }
+    } catch (err) {
+      setUpdateText('Update check failed');
+      setError(err instanceof Error ? err.message : 'Update check failed');
+    } finally {
+      setUpdateBusy(false);
+    }
   };
 
   if (!cfg || editing || connection === 'auth_error') {
     const authFailed = connection === 'auth_error' && !editing;
+    const setupTone = authFailed ? 'red' : 'amber';
     return (
-      <div style={{ padding: '8px 0' }}>
-        <PanelSection title={authFailed ? 'Token rejected' : 'Kytkin Hub connection'}>
-          {authFailed && (
-            <PanelSectionRow>
-              <div style={{ color: '#e08a3c', fontSize: 12 }}>Check the Hub URL and access token.</div>
-            </PanelSectionRow>
-          )}
+      <div className={`k-root k-tone-${setupTone}`}>
+        <style>{STYLES}</style>
+        <div className="k-hero">
+          <div className="k-hero-row">
+            <span className="k-hero-icon">
+              <ClutchIcon size={26} />
+            </span>
+            <div className="k-hero-copy">
+              <div className="k-conn k-conn-connecting">Kytkin</div>
+              <div className="k-hero-title">{authFailed ? 'Token rejected' : editing ? 'Connection' : 'Connect to Hub'}</div>
+              <div className="k-hero-detail">
+                {authFailed ? 'Check the access token and Hub URL.' : 'Enter the Kytkin Hub address and access token.'}
+              </div>
+            </div>
+          </div>
+        </div>
+        <PanelSection title="Hub connection">
           <PanelSectionRow>
             <TextField
               label="Hub URL"
@@ -173,16 +605,25 @@ function Content() {
           </PanelSectionRow>
           {error && (
             <PanelSectionRow>
-              <div style={{ color: '#c94a4a', fontSize: 12 }}>{error}</div>
+              <div className="k-alert" role="alert">
+                {error}
+              </div>
             </PanelSectionRow>
           )}
           <PanelSectionRow>
-            <RowButton label="Save connection" onClick={saveConnection} disabled={!url.trim() || !token.trim()} />
+            <ActionButton
+              label="Save connection"
+              description="Connect to this Kytkin Hub"
+              icon="check"
+              onClick={saveConnection}
+              disabled={!url.trim() || !token.trim()}
+            />
           </PanelSectionRow>
           {cfg && editing && !authFailed && (
             <PanelSectionRow>
-              <RowButton
+              <ActionButton
                 label="Cancel"
+                icon="close"
                 onClick={() => {
                   setEditing(false);
                   setUrl(cfg.baseUrl);
@@ -200,96 +641,198 @@ function Content() {
   const isBusy = busy !== null;
   const presence = status?.presence;
   const online = presence === 'ONLINE';
+  const canWake = presence === 'SLEEP' || presence === 'OFFLINE' || presence === 'WAKING';
+  const selected = selectedService ? status?.services.find((svc) => svc.name === selectedService) : undefined;
 
   return (
-    <div style={{ padding: '4px 0' }}>
-      <PanelSection title="Machine" spinner={isBusy}>
-        <PanelSectionRow>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
-            <span style={{ fontWeight: 600 }}>{status ? PRESENCE_LABEL[status.presence] : 'Connecting…'}</span>
-            <span style={{ color: connection === 'online' ? '#4e9f72' : '#e08a3c', fontSize: 11 }}>
-              {connection === 'online' ? 'Hub connected' : connection === 'offline' ? 'Hub unreachable' : 'Connecting'}
-            </span>
-          </div>
-        </PanelSectionRow>
-        {status?.inhibitors && status.inhibitors.length > 0 && (
-          <PanelSectionRow>
-            <div style={{ fontSize: 11, color: '#9aa3ae' }}>
-              Awake: {status.inhibitors.map((i) => i.detail || i.kind).join('; ')}
+    <div className={`k-root k-tone-${toneFor(status, connection)}`}>
+      <style>{STYLES}</style>
+      <div className="k-hero" role="status" aria-live="polite">
+        <div className="k-hero-row">
+          <span className="k-hero-icon">
+            <ClutchIcon size={26} />
+          </span>
+          <div className="k-hero-copy">
+            <div className={`k-conn k-conn-${connection}`}>
+              <span className="k-conn-dot" aria-hidden="true" />
+              {CONNECTION_LABEL[connection]}
             </div>
-          </PanelSectionRow>
+            <div className="k-hero-title">{status ? PRESENCE_LABEL[status.presence] : CONNECTION_LABEL[connection]}</div>
+            <div className="k-hero-detail">{heroDetail(status, connection)}</div>
+          </div>
+          {isBusy && <span className="k-spinner" aria-hidden="true" />}
+        </div>
+        {isBusy && (
+          <div className="k-bar" aria-hidden="true">
+            <span className="k-bar-fill" />
+          </div>
         )}
-        {!online && (
+        {status && (
+          <div className="k-meta">
+            {status.node_hostname && (
+              <span>
+                <b>Node</b> {status.node_hostname}
+              </span>
+            )}
+            {status.node_mac && (
+              <span>
+                <b>MAC</b> {status.node_mac}
+              </span>
+            )}
+            {status.last_seen && (
+              <span>
+                <b>Seen</b>{' '}
+                {new Date(status.last_seen).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {connection === 'offline' && (
+        <div className="k-alert k-alert-warn" role="status">
+          Hub unreachable. Showing the last known state and retrying automatically.
+        </div>
+      )}
+      {error && (
+        <div className="k-alert" role="alert">
+          {error}
+        </div>
+      )}
+
+      <PanelSection title="Machine" spinner={isBusy && !busy?.includes(':')}>
+        {canWake && (
           <PanelSectionRow>
-            <RowButton label="Wake machine" onClick={() => power('wake')} disabled={isBusy} />
+            <ActionButton
+              label="Wake machine"
+              description={status?.node_mac ? `Send Wake-on-LAN to ${status.node_mac}` : 'Send Wake-on-LAN'}
+              icon="wake"
+              onClick={() => power('wake')}
+              disabled={isBusy}
+            />
           </PanelSectionRow>
         )}
         {online && (
           <>
             <PanelSectionRow>
-              <RowButton label="Sleep" onClick={() => power('suspend')} disabled={isBusy} />
+              <ActionButton
+                label="Sleep"
+                description="Suspend the managed machine"
+                icon="moon"
+                onClick={() => power('suspend')}
+                disabled={isBusy}
+              />
             </PanelSectionRow>
             <PanelSectionRow>
-              <RowButton label="Restart" onClick={() => power('reboot')} disabled={isBusy} />
+              <ActionButton
+                label="Restart"
+                description="Reboot the managed machine"
+                icon="restart"
+                onClick={() => power('reboot')}
+                disabled={isBusy}
+              />
             </PanelSectionRow>
             <PanelSectionRow>
-              <RowButton label="Power off" onClick={() => power('poweroff')} disabled={isBusy} />
+              <ActionButton
+                label="Power off"
+                description="Shut down the managed machine"
+                icon="power"
+                danger
+                onClick={() => power('poweroff')}
+                disabled={isBusy}
+              />
             </PanelSectionRow>
           </>
         )}
-        {error && (
+      </PanelSection>
+
+      <PanelSection title={selected ? selected.title || selected.name : 'Services'}>
+        {selected ? (
+          <>
+            {selected.error && (
+              <PanelSectionRow>
+                <div className="k-alert" role="alert">
+                  {selected.error}
+                </div>
+              </PanelSectionRow>
+            )}
+            <PanelSectionRow>
+              <ActionButton
+                label={selected.enabled ? 'Stop' : 'Start'}
+                description={selected.enabled ? `Current state: ${selected.state}` : 'Enable and start this service'}
+                icon={selected.enabled ? 'close' : 'launch'}
+                onClick={() => serviceAction(selected, selected.enabled ? 'stop' : 'start')}
+                disabled={isBusy}
+              />
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <ActionButton
+                label="Restart"
+                description="Restart this service"
+                icon="restart"
+                onClick={() => serviceAction(selected, 'restart')}
+                disabled={isBusy || !selected.enabled}
+              />
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <ActionButton
+                label="Back"
+                description="Return to the service list"
+                icon="close"
+                onClick={() => setSelectedService(null)}
+              />
+            </PanelSectionRow>
+          </>
+        ) : status && status.services.length > 0 ? (
+          status.services.map((svc) => (
+            <PanelSectionRow key={svc.name}>
+              <ActionButton
+                label={svc.title || svc.name}
+                description={`${svc.enabled ? svc.state : 'disabled'}${svc.health ? ` · ${svc.health}` : ''}${svc.description ? ` · ${svc.description}` : ''}`}
+                icon={svc.name === 'stream' ? 'stream' : svc.name === 'llm' ? 'chip' : 'settings'}
+                onClick={() => setSelectedService(svc.name)}
+              />
+            </PanelSectionRow>
+          ))
+        ) : (
           <PanelSectionRow>
-            <div style={{ color: '#c94a4a', fontSize: 12 }}>{error}</div>
+            <span className="k-meta">No services installed. Install or create one in the web panel.</span>
           </PanelSectionRow>
         )}
       </PanelSection>
 
-      {status && status.services.length > 0 && (
-        <PanelSection title="Services">
-          {status.services.map((svc) => (
-            <PanelSectionRow key={svc.name}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, width: '100%' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                  <span style={{ fontWeight: 600 }}>{svc.title || svc.name}</span>
-                  <span style={{ fontSize: 11, color: svc.enabled ? '#4e9f72' : '#9aa3ae' }}>
-                    {svc.enabled ? svc.state : 'disabled'}
-                  </span>
-                </div>
-                {svc.error && <span style={{ fontSize: 11, color: '#c94a4a' }}>{svc.error}</span>}
-                <div style={{ display: 'flex', gap: 6 }}>
-                  {svc.enabled ? (
-                    <RowButton label="Stop" onClick={() => serviceAction(svc, 'stop')} disabled={isBusy} />
-                  ) : (
-                    <RowButton label="Start" onClick={() => serviceAction(svc, 'start')} disabled={isBusy} />
-                  )}
-                  <RowButton label="Restart" onClick={() => serviceAction(svc, 'restart')} disabled={isBusy} />
-                </div>
-              </div>
-            </PanelSectionRow>
-          ))}
-        </PanelSection>
-      )}
-
       <PanelSection title="Connection">
         <PanelSectionRow>
-          <RowButton
-            label="Moonlight"
-            onClick={() => {
-              void launchMoonlight().then((res) => {
-                if (!res.ok) setError(res.error ?? 'Could not launch Moonlight');
-              });
-            }}
+          <ActionButton
+            label="Launch Moonlight"
+            description="Open the Moonlight Steam shortcut"
+            icon="launch"
+            onClick={launch}
             disabled={isBusy}
           />
         </PanelSectionRow>
         <PanelSectionRow>
-          <RowButton
-            label="Change Hub connection"
+          <ActionButton
+            label="Connection settings"
+            description={cfg.baseUrl}
+            icon="settings"
             onClick={() => {
-              setEditing(true);
               setUrl(cfg.baseUrl);
               setToken(cfg.token);
+              setEditing(true);
             }}
+          />
+        </PanelSectionRow>
+      </PanelSection>
+
+      <PanelSection title="Plugin">
+        <PanelSectionRow>
+          <ActionButton
+            label={updateBusy ? 'Checking for updates…' : 'Check for updates'}
+            description={updateText}
+            icon="update"
+            disabled={updateBusy || isBusy}
+            onClick={() => void checkForUpdates()}
           />
         </PanelSectionRow>
       </PanelSection>
@@ -301,11 +844,5 @@ export default definePlugin(() => ({
   name: 'Kytkin',
   titleView: <div>Kytkin</div>,
   content: <Content />,
-  icon: (
-    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="2" y="2" width="20" height="20" rx="4" fill="#181b1f" stroke="#e08a3c" strokeWidth="2" />
-      <rect x="5" y="10" width="14" height="4" rx="2" fill="#3d94a1" />
-      <circle cx="15" cy="12" r="2" fill="#e8ecf0" />
-    </svg>
-  ),
+  icon: <ClutchIcon size={20} />,
 }));

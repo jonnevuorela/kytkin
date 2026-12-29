@@ -65,9 +65,16 @@
 }
 
 .kt-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 16px;
   font-weight: 600;
   letter-spacing: 0;
+}
+.kt-brand__mark {
+  color: var(--kt-text);
+  flex: none;
 }
 
 .kt-header__right {

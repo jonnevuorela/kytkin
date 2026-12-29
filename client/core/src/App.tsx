@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiClient, ApiError } from './api';
+import { ClutchIcon } from './ClutchIcon';
 import { Docs } from './Docs';
 import { ServiceEditor } from './ServiceEditor';
 import { Setup } from './Setup';
@@ -294,6 +295,7 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
     <div className={`kt-app ${embedded ? 'kt-app--compact' : ''}`}>
       <header className="kt-header">
         <div className="kt-brand">
+          <ClutchIcon size={22} className="kt-brand__mark" />
           Kytkin <span className="kt-brand__tag">LAN power &amp; services</span>
         </div>
         <div className="kt-header__right">

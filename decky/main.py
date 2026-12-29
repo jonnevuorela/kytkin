@@ -112,10 +112,10 @@ def _find_update() -> dict[str, Any]:
         if not isinstance(rel, dict) or rel.get("draft") or rel.get("prerelease"):
             continue
         tag = str(rel.get("tag_name", ""))
-        match = re.match(r"^decky-v(.+)$", tag)
-        if not match:
+        match = re.match(r"^v(.+)$", tag)
+        if not match or tag.startswith("decky-"):
             continue
-        version = match.group(1).lstrip("v")
+        version = match.group(1)
         assets = rel.get("assets") if isinstance(rel.get("assets"), list) else []
         expected = f"kytkin-decky-v{version}.zip"
         asset = next(
@@ -140,7 +140,7 @@ def _find_update() -> dict[str, Any]:
             "current_version": current,
             "latest_version": None,
             "has_update": False,
-            "message": "No Decky release (decky-v*) published on GitHub yet",
+            "message": "No Kytkin release (v*) published on GitHub yet",
         }
 
     candidates.sort(key=lambda item: item[0], reverse=True)
@@ -389,7 +389,7 @@ class Plugin:
         return {"ok": True}
 
     async def check_update(self) -> dict[str, Any]:
-        """Return the newest decky-v* GitHub release and compare it to this plugin."""
+        """Return the newest Kytkin release and compare its Decky asset to this plugin."""
         return await asyncio.to_thread(_find_update)
 
     async def download_update(self, url: str, filename: str) -> dict[str, Any]:
