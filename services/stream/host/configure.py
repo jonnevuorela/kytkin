@@ -27,6 +27,9 @@ EPIC_DIR = Path(os.environ.get("KYTKIN_WOLF_EPIC_DIR", "/etc/wolf/epic"))
 EPIC_APPIMAGE = EPIC_DIR / "EpicGamesLauncher-x86_64.AppImage"
 EPIC_STARTUP = EPIC_DIR / "startup-app.sh"
 STEAM_HOME = Path(os.environ.get("KYTKIN_WOLF_STEAM_HOME", "/etc/wolf/steam-home"))
+SWAY_CONFIG = Path(os.environ.get("KYTKIN_WOLF_SWAY_CONFIG", "/etc/wolf/sway-steam.conf"))
+SWAY_WATCH = Path(os.environ.get("KYTKIN_WOLF_SWAY_WATCH", "/etc/wolf/kytkin-sway-watch.py"))
+ICON_DIR = Path(os.environ.get("KYTKIN_WOLF_ICON_DIR", "/etc/wolf/icons"))
 DEFAULT_EPIC_IMAGE = "ghcr.io/games-on-whales/steam:fedora"
 BEGIN = "# kytkin-apps-begin (managed by Kytkin stream service)"
 END = "# kytkin-apps-end"
@@ -110,6 +113,20 @@ def add_games_mounts(mounts: list[str], home: Path) -> None:
     host_path = str(games)
     if host_path != "/home/retro/Games":
         add_mount(mounts, games, host_path)
+
+
+def add_sway_mounts(mounts: list[str]) -> None:
+    if SWAY_CONFIG.is_file():
+        add_mount(mounts, SWAY_CONFIG, "/cfg/sway/config", "ro")
+    if SWAY_WATCH.is_file():
+        add_mount(mounts, SWAY_WATCH, "/usr/local/bin/kytkin-sway-watch", "ro")
+
+
+def icon_for(filename: str, fallback: str | None = None) -> str | None:
+    path = ICON_DIR / filename
+    if path.is_file():
+        return str(path)
+    return fallback
 
 
 def base_json(hostname: str, cap_add: list[str], nofile: int = 10240) -> str:
@@ -231,18 +248,16 @@ def steam_app(env: dict[str, str], home: Path, prefix: str, env_file: str | None
         env["WOLF_STEAM_LIBRARY"] = str(root)
     uid, gid = host_uid_gid(home)
     steam_home = ensure_host_dir(STEAM_HOME, uid, gid)
+    for sub in ("config", "userdata"):
+        ensure_host_dir(steam_home / sub, uid, gid)
     mounts: list[str] = []
-    # The image wrapper extracts Steam runtime files into ~/.local/share/Steam.
-    # Mount a writable host directory there first so child mounts keep working.
+    # Keep Wolf's Steam runtime and client state separate from desktop Steam.
+    # Only the game library and extra library roots are shared with the host.
     add_mount(mounts, steam_home, "/home/retro/.local/share/Steam")
     add_mount(mounts, root / "steamapps", "/home/retro/.local/share/Steam/steamapps")
-    for sub in ("config", "userdata"):
-        p = root / sub
-        if p.is_dir():
-            add_mount(mounts, p, f"/home/retro/.local/share/Steam/{sub}")
-    local_vdf = root / "local.vdf"
-    if local_vdf.is_file():
-        add_mount(mounts, local_vdf, "/home/retro/.local/share/Steam/local.vdf")
+    compat_tools = root / "compatibilitytools.d"
+    if compat_tools.is_dir():
+        add_mount(mounts, compat_tools, "/home/retro/.local/share/Steam/compatibilitytools.d", "ro")
     libraries = [root]
     folders = root / "steamapps/libraryfolders.vdf"
     if folders.is_file():
@@ -255,6 +270,7 @@ def steam_app(env: dict[str, str], home: Path, prefix: str, env_file: str | None
         if library.is_dir():
             add_mount(mounts, library, str(library))
     add_games_mounts(mounts, home)
+    add_sway_mounts(mounts)
     hostname = sanitize_hostname(f"{prefix}-steam")
     env_list = [
         "PROTON_LOG=1",
@@ -266,7 +282,7 @@ def steam_app(env: dict[str, str], home: Path, prefix: str, env_file: str | None
     return {
         "name": "WolfSteam",
         "title": "Steam",
-        "icon": "https://games-on-whales.github.io/wildlife/apps/steam/assets/icon.png",
+        "icon": icon_for("steam.png", "https://games-on-whales.github.io/wildlife/apps/steam/assets/icon.png"),
         "image": "ghcr.io/games-on-whales/steam:fedora",
         "hostname": hostname,
         "mounts": mounts,
@@ -297,12 +313,13 @@ def lutris_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
             continue
         add_mount(mounts, src, dst)
     add_games_mounts(mounts, home)
+    add_sway_mounts(mounts)
     hostname = sanitize_hostname(f"{prefix}-lutris")
     image = env.get("LUTRIS_IMAGE", "").strip() or "ghcr.io/games-on-whales/lutris:fedora"
     return {
         "name": "WolfLutris",
         "title": "Lutris",
-        "icon": "https://games-on-whales.github.io/wildlife/apps/lutris/assets/icon.png",
+        "icon": icon_for("lutris.png", "https://games-on-whales.github.io/wildlife/apps/lutris/assets/icon.png"),
         "image": image,
         "hostname": hostname,
         "mounts": mounts,
@@ -333,12 +350,13 @@ def heroic_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
             continue
         add_mount(mounts, src, dst)
     add_games_mounts(mounts, home)
+    add_sway_mounts(mounts)
     hostname = sanitize_hostname(f"{prefix}-heroic")
     image = env.get("HEROIC_IMAGE", "").strip() or "ghcr.io/games-on-whales/heroic-games-launcher:edge"
     return {
         "name": "WolfHeroic",
         "title": "Heroic",
-        "icon": "https://games-on-whales.github.io/wildlife/apps/heroic-games-launcher/assets/icon.png",
+        "icon": icon_for("heroic.png", "https://games-on-whales.github.io/wildlife/apps/heroic-games-launcher/assets/icon.png"),
         "image": image,
         "hostname": hostname,
         "mounts": mounts,
@@ -379,11 +397,13 @@ def epic_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
     if legacy.exists():
         add_mount(mounts, legacy, "/home/retro/.local/share/Epic")
     add_games_mounts(mounts, home)
+    add_sway_mounts(mounts)
     hostname = sanitize_hostname(f"{prefix}-epic")
     image = env.get("EPIC_IMAGE", "").strip() or DEFAULT_EPIC_IMAGE
     return {
         "name": "WolfEpic",
         "title": "Epic Games",
+        "icon": icon_for("epic.png"),
         "image": image,
         "hostname": hostname,
         "mounts": mounts,

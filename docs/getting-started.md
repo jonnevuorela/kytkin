@@ -105,7 +105,10 @@ to `/etc/wolf/epic` and writes a Wolf app entry for each host launcher it finds
 (Steam, Lutris, Heroic and Epic Games). Each app gets a stable hostname such as
 `kytkin-steam`, so Steam Link keeps its pairing between sessions. Host game
 libraries, `~/Games` and Proton runtimes are mounted into the session. The
-desktop may stay running while streaming.
+launcher containers use a bar-less Sway configuration without window title
+borders and bundled app artwork. Wolf's Steam client data is kept separately
+from desktop Steam, so log in to Steam once inside Wolf. The desktop may stay
+running while streaming.
 
 Pair Moonlight once in desktop mode:
 

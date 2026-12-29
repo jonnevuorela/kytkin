@@ -18,6 +18,11 @@ if command -v udevadm >/dev/null 2>&1; then
 fi
 install -m 0644 "$FILES/sway-steam.conf" /etc/wolf/sway-steam.conf
 install -m 0755 "$FILES/kytkin-sway-watch.py" /etc/wolf/kytkin-sway-watch.py
+install -d -m 0755 /etc/wolf/icons
+for icon in "$FILES"/icons/*.png; do
+  [ -f "$icon" ] || continue
+  install -m 0644 "$icon" /etc/wolf/icons/
+done
 
 EPIC_DIR=/etc/wolf/epic
 EPIC_APPIMAGE="$EPIC_DIR/EpicGamesLauncher-x86_64.AppImage"
