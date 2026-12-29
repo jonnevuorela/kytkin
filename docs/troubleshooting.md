@@ -219,10 +219,18 @@ Boot/PCR state.
 - If a stream transition failed, the slave now rolls back to the desktop and
   the master adopts `DESKTOP`; the UI shows the last transition error.
 - In the direct Steam app, if a game and Steam look stacked, cycle them with
-  Alt+Tab / Alt+Shift+Tab, F13/F14 (Steam Input), or controller L1+R1+D-pad
-  Left/Right. The Sway watcher refocuses Steam when the game window closes.
+  Alt+Tab / Alt+Shift+Tab or F13/F14 mapped to back paddles in Steam Input.
+  The Sway watcher focuses new game windows and refocuses Steam when the game
+  window closes.
 - The Xbox/Guide button is consumed by SteamOS Game Mode; map a back button or
   chord to Guide/Home in Moonlight's Steam Input layout.
+- **Controller works in Steam Big Picture but not in a game**: look for
+  `Couldn't open /dev/uinput for writing` in the container's Steam
+  `logs/console_log.txt`. The direct Steam app must have `/dev/uinput` as a
+  device and host `/dev/input` mounted; rerun
+  `sudo scripts/wolf-configure-steam.sh` and `sudo scripts/doctor.sh --slave`.
+  As a temporary fallback per game, choose *Disable Steam Input* in the game's
+  controller properties so the game reads Wolf's virtual pad directly.
 - If the desktop still does not return, inspect:
 
   ```sh

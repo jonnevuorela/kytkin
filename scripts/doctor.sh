@@ -288,19 +288,23 @@ env = runner.get("env", [])
 assert not any("/home/retro/.steam/steam/" in m for m in mounts)
 assert any(str(e).startswith("RUN_SWAY=") and "true" in str(e).lower() for e in env)
 assert not any(str(e).startswith("RUN_GAMESCOPE=") for e in env)
+assert any(str(e).startswith("GOW_REQUIRED_DEVICES=") and "/dev/uinput" in str(e) for e in env)
 assert any(":/cfg/sway/config:ro" in m for m in mounts)
 assert any(":/usr/local/bin/kytkin-sway-watch:ro" in m for m in mounts)
+assert any(":/dev/input:rw" in m for m in mounts)
 assert any(":/home/retro/.local/share/Steam/steamapps:rw" in m for m in mounts)
+devices = runner.get("devices", [])
+assert any(str(d).startswith("/dev/uinput:") for d in devices)
 PY
     then
-      ok "Steam app uses Sway, custom Sway config and the container Steam library path"
+      ok "Steam app uses Sway, custom Sway config, host library and Steam Input devices"
     else
       fail "Steam app config is outdated (run sudo scripts/wolf-configure-steam.sh)"
     fi
-    if [ -r /etc/wolf/sway-steam.conf ] && ! grep -qE '^[[:space:]]*bar([[:space:]]|$)|waybar' /etc/wolf/sway-steam.conf && grep -q 'workspace_layout stacking' /etc/wolf/sway-steam.conf; then
-      ok "/etc/wolf/sway-steam.conf disables the Sway bar and stacks windows"
+    if [ -r /etc/wolf/sway-steam.conf ] && ! grep -qE '^[[:space:]]*bar([[:space:]]|$)|waybar' /etc/wolf/sway-steam.conf && grep -q 'workspace_layout stacking' /etc/wolf/sway-steam.conf && grep -q 'fullscreen disabled' /etc/wolf/sway-steam.conf; then
+      ok "/etc/wolf/sway-steam.conf disables the Sway bar, stacks windows and keeps Steam out of fullscreen"
     else
-      fail "/etc/wolf/sway-steam.conf missing, starts a Sway bar or lacks stacking layout (run sudo scripts/install-wolf.sh or wolf-configure-steam.sh)"
+      fail "/etc/wolf/sway-steam.conf missing, starts a Sway bar or lacks stacking/fullscreen rules (run sudo scripts/install-wolf.sh or wolf-configure-steam.sh)"
     fi
     if [ -x /etc/wolf/kytkin-sway-watch.py ]; then
       ok "/etc/wolf/kytkin-sway-watch.py is installed"

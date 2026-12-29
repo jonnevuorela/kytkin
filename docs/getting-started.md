@@ -264,11 +264,17 @@ From the PWA or Decky:
   Also available while a transition to stream is in progress.
 - **Esc / Select hold**: hold Esc (keyboard) or Select (gamepad) on the gaming
   PC for 3 seconds to leave STREAM locally.
-- **Stacked Steam + game**: the direct Steam app uses Sway's stacking layout, so
-  a launched game covers Steam full-workspace instead of tiling beside it. Cycle
-  windows with **Alt+Tab / Alt+Shift+Tab** (or F13/F14 if mapped in Steam
-  Input); the controller chord **L1+R1+D-pad Left/Right** also cycles stacked
-  windows. When a game exits, Kytkin's Sway helper focuses Steam again.
+- **Stacked Steam + game**: the direct Steam app uses Sway's stacking layout
+  with fullscreen disabled, so a launched game covers Steam full-workspace
+  instead of tiling beside it or being hidden under a fullscreen Steam window.
+  Cycle windows with **Alt+Tab / Alt+Shift+Tab**. For controller-only cycling,
+  map back paddles to **F13/F14** (keyboard keys) in the Moonlight shortcut's
+  Steam Input layout on the Deck. When a game exits, Kytkin's Sway helper
+  focuses Steam again.
+- **Controller in games (Steam Input)**: the direct Steam container gets
+  `/dev/uinput` and host `/dev/input`, so Steam Input can create its virtual
+  gamepad and games receive controller input by default. This is a single-user
+  Wolf workaround until Wolf routes Steam Input pads upstream.
 - **Xbox/Guide button on Deck**: SteamOS reserves the Steam/Guide button in
   Game Mode, so Moonlight never receives it. Map a back button or chord in the
   Moonlight shortcut's Steam Input layout to **Guide/Home** (or to a spare key)

@@ -1,31 +1,29 @@
 #!/usr/bin/env python3
-"""Small Sway helper for Kytkin's direct Steam Big Picture session.
+"""Focus helper for Kytkin's direct Steam Big Picture Sway session.
 
-- Focuses Steam again when the game/other window closes.
-- Maps L1+R1+D-pad Left/Right on the Wolf virtual gamepad to Sway focus
-  prev/next for cycling stacked windows.
+- Keeps Steam Big Picture out of Sway fullscreen so a launched game is visible.
+- Focuses a newly mapped game window instead of leaving focus on Steam.
+- Refocuses Steam when the last game/other window closes.
 
 The script is mounted into the Steam app container at
 /usr/local/bin/kytkin-sway-watch and started from the Sway config.
 """
 from __future__ import annotations
 
-import glob
 import json
-import os
-import struct
 import subprocess
 import sys
 import threading
 import time
 
-BTN_TL = 0x136
-BTN_TR = 0x137
-BTN_DPAD_LEFT = 0x222
-BTN_DPAD_RIGHT = 0x223
-EV_KEY = 0x01
-EV_ABS = 0x03
-ABS_HAT0X = 0x10
+IGNORED_LABELS = {
+    "mako",
+    "swaynag",
+    "xdg-desktop-portal",
+    "xdg-desktop-portal-gtk",
+    "xdg-desktop-portal-gnome",
+}
+STEAM_LABELS = {"steam", "steamwebhelper"}
 
 
 def log(message: str) -> None:
@@ -33,13 +31,30 @@ def log(message: str) -> None:
 
 
 def swaymsg(*args: str, timeout: float = 2.0) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(
-        ["swaymsg", *args],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        timeout=timeout,
-        check=False,
-    )
+    try:
+        return subprocess.run(
+            ["swaymsg", *args],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return subprocess.CompletedProcess(["swaymsg", *args], 1)
+
+
+def window_from_node(node: dict) -> dict:
+    props = node.get("window_properties") or {}
+    app_id = str(node.get("app_id") or "")
+    cls = str(props.get("class") or "")
+    return {
+        "id": node.get("id"),
+        "app_id": app_id,
+        "class": cls,
+        "focused": bool(node.get("focused")),
+        "fullscreen_mode": int(node.get("fullscreen_mode") or 0),
+        "name": str(node.get("name") or ""),
+    }
 
 
 def collect_windows() -> list[dict]:
@@ -54,45 +69,73 @@ def collect_windows() -> list[dict]:
 
     def walk(node: dict) -> None:
         for child in node.get("nodes", []) + node.get("floating_nodes", []):
-            if child.get("type") == "con" and child.get("pid"):
+            if child.get("type") == "con":
                 props = child.get("window_properties") or {}
-                app_id = str(child.get("app_id") or "")
-                cls = str(props.get("class") or app_id or "")
-                windows.append(
-                    {
-                        "id": child.get("id"),
-                        "app_id": app_id,
-                        "class": cls,
-                        "focused": bool(child.get("focused")),
-                        "name": str(child.get("name") or ""),
-                    }
+                is_view = bool(
+                    child.get("app_id")
+                    or props.get("class")
+                    or child.get("shell")
+                    or child.get("pid")
                 )
+                if is_view and child.get("id") is not None:
+                    windows.append(window_from_node(child))
             walk(child)
 
     walk(tree)
     return windows
 
 
+def labels(window: dict) -> set[str]:
+    return {str(window.get("app_id", "")).lower(), str(window.get("class", "")).lower()}
+
+
 def is_steam_ui(window: dict) -> bool:
-    labels = {window.get("app_id", "").lower(), window.get("class", "").lower()}
-    return bool(labels & {"steam", "steamwebhelper"})
+    return bool(labels(window) & STEAM_LABELS)
 
 
 def is_ignored(window: dict) -> bool:
-    labels = {window.get("app_id", "").lower(), window.get("class", "").lower()}
-    return bool(labels & {"mako", "xdg-desktop-portal-gtk", "xdg-desktop-portal"})
+    return bool(labels(window) & IGNORED_LABELS)
 
 
-def check_focus() -> None:
-    """Bring Steam back to focus when no game/other app window is present."""
+def focus_window(window_id: int) -> None:
+    swaymsg(f"[con_id={window_id}]", "focus")
+
+
+def focus_steam(steam: list[dict]) -> None:
+    if steam and not any(w["focused"] for w in steam):
+        focus_window(steam[0]["id"])
+
+
+def reconcile(event: dict | None = None) -> None:
     try:
         windows = collect_windows()
     except Exception:
         return
+
     steam = [w for w in windows if is_steam_ui(w)]
     others = [w for w in windows if not is_steam_ui(w) and not is_ignored(w)]
-    if steam and not others and not any(w["focused"] for w in steam):
-        swaymsg(f"[con_id={steam[0]['id']}]", "focus")
+
+    # Steam Big Picture must never cover a game as a fullscreen Sway view.
+    for window in steam:
+        if window["fullscreen_mode"] != 0:
+            swaymsg(f"[con_id={window['id']}]", "fullscreen", "disable")
+
+    if event:
+        change = str(event.get("change") or "")
+        container = event.get("container") or {}
+        if change == "new" and container.get("id") is not None:
+            candidate = window_from_node(container)
+            if not is_steam_ui(candidate) and not is_ignored(candidate):
+                focus_window(candidate["id"])
+                return
+
+    if not others:
+        focus_steam(steam)
+        return
+
+    if not any(w["focused"] for w in others) and not any(w["focused"] for w in steam):
+        # Nothing tracked has focus (for example a transient popup just closed).
+        focus_window(others[-1]["id"])
 
 
 def watch_sway_windows(stop: threading.Event) -> None:
@@ -108,14 +151,21 @@ def watch_sway_windows(stop: threading.Event) -> None:
             log(f"cannot subscribe to Sway events: {exc}")
             stop.wait(2.0)
             continue
-        check_focus()
+        reconcile()
         try:
             assert proc.stdout is not None
             for line in proc.stdout:
                 if stop.is_set():
                     break
-                if line.strip().startswith("{"):
-                    check_focus()
+                text = line.strip()
+                if not text.startswith("{"):
+                    continue
+                try:
+                    event = json.loads(text)
+                except json.JSONDecodeError:
+                    reconcile()
+                else:
+                    reconcile(event)
         finally:
             proc.terminate()
             try:
@@ -126,92 +176,9 @@ def watch_sway_windows(stop: threading.Event) -> None:
             stop.wait(1.0)
 
 
-class InputState:
-    def __init__(self) -> None:
-        self.tl = False
-        self.tr = False
-        self.left = False
-        self.right = False
-        self.hat_left = False
-        self.hat_right = False
-        self.fired_left = False
-        self.fired_right = False
-
-    def update(self, typ: int, code: int, value: int) -> None:
-        if typ == EV_KEY:
-            pressed = value != 0
-            if code == BTN_TL:
-                self.tl = pressed
-            elif code == BTN_TR:
-                self.tr = pressed
-            elif code == BTN_DPAD_LEFT:
-                self.left = pressed
-            elif code == BTN_DPAD_RIGHT:
-                self.right = pressed
-        elif typ == EV_ABS and code == ABS_HAT0X:
-            self.hat_left = value < 0
-            self.hat_right = value > 0
-        both = self.tl and self.tr
-        left = both and (self.left or self.hat_left)
-        right = both and (self.right or self.hat_right)
-        if left and not self.fired_left:
-            self.fired_left = True
-            swaymsg("focus", "prev")
-        elif not left:
-            self.fired_left = False
-        if right and not self.fired_right:
-            self.fired_right = True
-            swaymsg("focus", "next")
-        elif not right:
-            self.fired_right = False
-
-
-def input_loop_for_device(path: str, stop: threading.Event) -> None:
-    try:
-        fd = open(path, "rb", buffering=0)
-    except OSError:
-        return
-    state = InputState()
-    try:
-        while not stop.is_set():
-            data = fd.read(24 * 64)
-            if not data:
-                time.sleep(0.05)
-                continue
-            for offset in range(0, len(data) - 23, 24):
-                try:
-                    _sec, _usec, typ, code, value = struct.unpack_from("<qqHHi", data, offset)
-                except struct.error:
-                    continue
-                state.update(typ, code, value)
-    except OSError:
-        pass
-    finally:
-        try:
-            fd.close()
-        except OSError:
-            pass
-
-
-def watch_inputs(stop: threading.Event) -> None:
-    opened: set[str] = set()
-    warned = False
-    while not stop.is_set():
-        for path in sorted(glob.glob("/dev/input/event*")):
-            if path in opened:
-                continue
-            opened.add(path)
-            threading.Thread(target=input_loop_for_device, args=(path, stop), daemon=True).start()
-        if not opened and not warned:
-            log("waiting for /dev/input/event* devices")
-            warned = True
-        stop.wait(2.0)
-
-
 def main() -> int:
     stop = threading.Event()
     threading.Thread(target=watch_sway_windows, args=(stop,), daemon=True).start()
-    threading.Thread(target=watch_inputs, args=(stop,), daemon=True).start()
     try:
         while True:
             time.sleep(3600)

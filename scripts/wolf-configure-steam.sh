@@ -85,6 +85,11 @@ if [ -n "$STEAM_LIBRARY" ]; then
   fi
 fi
 
+if [ "$DRY_RUN" -eq 0 ] && [ ! -e /dev/uinput ]; then
+  echo "/dev/uinput is missing; load the module first: sudo modprobe uinput" >&2
+  exit 1
+fi
+
 if [ "$DRY_RUN" -eq 0 ] && [ -f "$ROOT/deploy/wolf/sway-steam.conf" ]; then
   install -d -m 0755 "$(dirname "$SWAY_CONF")" "$(dirname "$WATCH_SCRIPT")"
   install -m 0644 "$ROOT/deploy/wolf/sway-steam.conf" "$SWAY_CONF"
@@ -163,6 +168,10 @@ if steam_root and os.path.isdir(steamapps):
         if library and os.path.isdir(library) and library not in mount_entries:
             add_mount(library, library)
 
+# Steam Input creates its own virtual pad through /dev/uinput. Wolf only
+# injects the pads it creates itself, so pass the host input devices through to
+# the Steam container (single-user machine; host desktop is stopped in STREAM).
+add_mount("/dev/input", "/dev/input")
 if sway_conf:
     add_mount(sway_conf, "/cfg/sway/config", "ro")
 if watch_script:
@@ -181,13 +190,13 @@ app_block = f"""    # kytkin-steam-begin (managed by scripts/wolf-configure-stea
 
         [profiles.apps.runner]
         base_create_json = '''{base}'''
-        devices = []
+        devices = ['/dev/uinput:/dev/uinput:rwm']
         env = [
             'PROTON_LOG=1',
             'RUN_SWAY=true',
             'STEAM_STARTUP_FLAGS=-bigpicture',
             'SWAY_STOP_ON_APP_EXIT=yes',
-            'GOW_REQUIRED_DEVICES=/dev/input/* /dev/dri/* /dev/nvidia*'
+            'GOW_REQUIRED_DEVICES=/dev/uinput /dev/input/* /dev/dri/* /dev/nvidia*'
         ]
         image = 'ghcr.io/games-on-whales/steam:fedora'
         mounts = {mounts}

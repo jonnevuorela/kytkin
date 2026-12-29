@@ -70,13 +70,21 @@ mounted. `scripts/wolf-configure-steam.sh` adds a direct **Steam** app with:
 - `RUN_SWAY=true` and `STEAM_STARTUP_FLAGS=-bigpicture` — big picture UI in a
   Sway session
 - `/etc/wolf/sway-steam.conf` mounted as `/cfg/sway/config` — copies of the
-  image config with the Waybar/Sway bar removed and `workspace_layout stacking`
-  so a game covers Steam instead of tiling beside it. `Alt+Tab` /
-  `Alt+Shift+Tab` (or `F13`/`F14` mapped in Steam Input) and the controller
-  chord `L1+R1+D-pad Left/Right` cycle stacked windows.
+  image config with the Waybar/Sway bar removed, `workspace_layout stacking`
+  and fullscreen disabled, so a game covers Steam instead of hiding under a
+  fullscreen Steam Big Picture window. `Alt+Tab` / `Alt+Shift+Tab` (or
+  `F13`/`F14` mapped in the Deck's Moonlight Steam Input layout) cycle stacked
+  windows.
 - `/etc/wolf/kytkin-sway-watch.py` mounted at
-  `/usr/local/bin/kytkin-sway-watch` — refocuses Steam automatically when a game
-  window exits and handles the controller cycle chord
+  `/usr/local/bin/kytkin-sway-watch` — focuses a newly launched game window and
+  refocuses Steam automatically when the game exits
+- `/dev/uinput` as a container device and host `/dev/input` mounted at
+  `/dev/input` — lets Steam Input create its virtual gamepad inside the
+  container so games receive controller input. This is Wolf's known
+  [single-user workaround](https://github.com/games-on-whales/wolf/issues/81)
+  (upstream Steam Input routing is not in Wolf stable yet); it exposes host
+  input devices to the session container, which is acceptable while the host
+  desktop is stopped for STREAM.
 - host Steam `steamapps` mounted at `/home/retro/.local/share/Steam/steamapps`
 - host Steam library root mounted at the same absolute path, so paths inside
   `libraryfolders.vdf` resolve; extra libraries from that file are mounted too
