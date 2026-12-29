@@ -57,6 +57,8 @@ export interface Status {
   phase?: string;
   route_hint?: string;
   wake_deadline?: string;
+  node_mac?: string;
+  node_hostname?: string;
 }
 
 export interface TimelineEntry {

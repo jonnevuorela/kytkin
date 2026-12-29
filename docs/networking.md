@@ -14,11 +14,13 @@ WireGuard or any other overlay.
 
 ## Hub listen address
 
-`KYTKIN_LISTEN_ADDR` on the Hub chooses the bind address:
+`KYTKIN_LISTEN_ADDR` on the Hub chooses the bind address. The default is
+`127.0.0.1:8787` (loopback); the installer accepts `--listen-addr`:
 
+- `127.0.0.1:8787` behind an HTTPS reverse proxy or Tailscale Serve;
 - `0.0.0.0:8787` on a trusted LAN;
-- `127.0.0.1:8787` behind an HTTPS reverse proxy;
-- a private VPN or Tailscale address if you only want that interface.
+- a private VPN or Tailscale address if you only want that interface
+  (`tailscale ip -4`).
 
 The bearer token protects the API. For any exposure beyond a trusted LAN, put
 the Hub behind TLS (reverse proxy or VPN) and use a long random token.

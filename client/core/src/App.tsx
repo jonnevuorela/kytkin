@@ -377,6 +377,18 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
                     <dt>Last check-in</dt>
                     <dd>{formatTime(status.last_seen)}</dd>
                   </div>
+                  {status.node_hostname && (
+                    <div>
+                      <dt>Node</dt>
+                      <dd>{status.node_hostname}</dd>
+                    </div>
+                  )}
+                  {status.node_mac && (
+                    <div>
+                      <dt>Node MAC</dt>
+                      <dd>{status.node_mac}</dd>
+                    </div>
+                  )}
                   {status.wake_deadline && (
                     <div>
                       <dt>Wake deadline</dt>

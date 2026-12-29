@@ -208,6 +208,32 @@ func parseEnvFile(data []byte) map[string]string {
 	return out
 }
 
+func (n *Node) checkRequirements(dir string) error {
+	meta, _, err := loadMetadata(dir)
+	if err != nil {
+		return err
+	}
+	for _, req := range meta.Requires {
+		kind, value, ok := strings.Cut(req, ":")
+		if !ok {
+			return fmt.Errorf("invalid requirement %q", req)
+		}
+		switch kind {
+		case "command":
+			if _, err := exec.LookPath(value); err != nil {
+				return fmt.Errorf("required command not found: %s", value)
+			}
+		case "device":
+			if _, err := os.Stat(value); err != nil {
+				return fmt.Errorf("required device not found: %s", value)
+			}
+		default:
+			return fmt.Errorf("unsupported requirement %q", req)
+		}
+	}
+	return nil
+}
+
 func (n *Node) runHook(name, hook string) (string, error) {
 	dir := filepath.Join(n.cfg.ServicesDir, name)
 	path := filepath.Join(dir, "host", hook)
@@ -318,6 +344,10 @@ func (n *Node) saveService(name, compose, env string) (string, error) {
 			n.setServiceError(name, err.Error())
 			return hookOut, err
 		}
+		if err := n.checkRequirements(dir); err != nil {
+			n.setServiceError(name, err.Error())
+			return hookOut, err
+		}
 		n.hookRan[name] = true
 		upOut, err := n.composeUp(name, false)
 		out = hookOut + upOut
@@ -337,6 +367,10 @@ func (n *Node) startService(name string) (string, error) {
 	}
 	hookOut, err := n.runHook(name, "install")
 	if err != nil {
+		n.setServiceError(name, err.Error())
+		return hookOut, err
+	}
+	if err := n.checkRequirements(dir); err != nil {
 		n.setServiceError(name, err.Error())
 		return hookOut, err
 	}
@@ -369,6 +403,10 @@ func (n *Node) restartService(name string) (string, error) {
 	}
 	hookOut, err := n.runHook(name, "install")
 	if err != nil {
+		n.setServiceError(name, err.Error())
+		return hookOut, err
+	}
+	if err := n.checkRequirements(dir); err != nil {
 		n.setServiceError(name, err.Error())
 		return hookOut, err
 	}

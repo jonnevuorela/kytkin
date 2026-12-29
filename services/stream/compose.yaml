@@ -26,6 +26,8 @@ x-kytkin:
     - device:/dev/dri
     - device:/dev/uinput
     - command:docker
+    - command:python3
+    - command:install
 
 services:
   wolf:

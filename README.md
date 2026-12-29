@@ -37,9 +37,11 @@ LAN networking all work; see [docs/networking.md](docs/networking.md).
 Requirements: Go 1.27+, Node 22+, pnpm 12+.
 
 ```sh
-make build
+make build     # requires go, node and pnpm
 make mock
 ```
+
+To build only the Go binaries without pnpm, run `make build-go`.
 
 `make mock` runs the Hub with a simulated Node on `http://127.0.0.1:8787` using
 token `dev` and the service catalog from `services/`. Open the web UI with:
@@ -63,18 +65,23 @@ Full instructions are in [docs/getting-started.md](docs/getting-started.md).
 Hub on a server:
 
 ```sh
-sudo scripts/install-hub.sh --binary bin/kytkin-hub --web-dir client/web/dist
-sudo editor /etc/kytkin/hub.env
-sudo systemctl enable --now kytkin-hub
+sudo scripts/install-hub.sh --listen-addr 0.0.0.0:8787
 ```
+
+The installer generates a random token, prints it for copying, writes
+`/etc/kytkin/hub.env`, and rolls back on failure. The default listen address is
+`127.0.0.1:8787`; use a LAN or Tailscale address when the Node connects from
+another machine.
 
 Node on the managed machine:
 
 ```sh
-sudo scripts/install-node.sh --binary bin/kytkin-node
-sudo editor /etc/kytkin/node.env
-sudo systemctl enable --now kytkin-node
+sudo scripts/install-node.sh --hub-url http://192.168.1.10:8787 --token <token>
 ```
+
+The Node installer validates systemd and Docker, prints the detected Node MAC
+and enables the service. The Hub learns the MAC automatically on check-in, or
+you can set `KYTKIN_NODE_MAC` in `/etc/kytkin/hub.env` with `sudoedit`.
 
 Services are managed from the web panel. `Stream` and `LLM` are preinstalled in
 the disabled state; custom services can be created with the visual editor, and

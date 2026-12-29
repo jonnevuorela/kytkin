@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path"
@@ -85,6 +86,8 @@ type Server struct {
 	phase        string
 	lastError    string
 	nodeVersion  string
+	nodeMAC      string
+	nodeHostname string
 	services     []protocol.ServiceStatus
 	inhibitors   []protocol.Inhibitor
 	mock         *mockNode
@@ -104,6 +107,13 @@ func NewServer(cfg config, logger *slog.Logger) (*Server, error) {
 		presence: protocol.PresenceOffline,
 		version:  uint64(time.Now().UnixMilli()),
 	}
+	if data, err := os.ReadFile(s.learnedMACPath()); err == nil {
+		if mac := strings.TrimSpace(string(data)); mac != "" {
+			if _, err := net.ParseMAC(mac); err == nil {
+				s.nodeMAC = mac
+			}
+		}
+	}
 	if cfg.Mock {
 		s.mock = newMockNode(cfg)
 		s.presence = protocol.PresenceOnline
@@ -112,6 +122,47 @@ func NewServer(cfg config, logger *slog.Logger) (*Server, error) {
 		s.addEvent("state", "Mock Node connected")
 	}
 	return s, nil
+}
+
+func (s *Server) learnedMACPath() string {
+	if s.cfg.StateDir == "" {
+		return ""
+	}
+	return filepath.Join(s.cfg.StateDir, "node-mac")
+}
+
+func (s *Server) effectiveMACLocked() string {
+	if s.cfg.NodeMAC != "" {
+		return s.cfg.NodeMAC
+	}
+	return s.nodeMAC
+}
+
+func (s *Server) rememberMACLocked(mac string) {
+	mac = strings.TrimSpace(mac)
+	if mac == "" {
+		return
+	}
+	if _, err := net.ParseMAC(mac); err != nil {
+		return
+	}
+	if strings.EqualFold(mac, s.nodeMAC) {
+		return
+	}
+	s.nodeMAC = mac
+	path := s.learnedMACPath()
+	if path == "" {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0750); err != nil {
+		s.log.Warn("cannot create state directory", "err", err)
+		return
+	}
+	if err := os.WriteFile(path, []byte(mac+"\n"), 0644); err != nil {
+		s.log.Warn("cannot save learned Node MAC", "err", err)
+		return
+	}
+	s.log.Info("learned Node MAC", "mac", mac)
 }
 
 func (s *Server) Run(ctx context.Context, addr string) error {
@@ -268,6 +319,8 @@ func (s *Server) statusLocked() protocol.Status {
 		LastError:    s.lastError,
 		Phase:        s.phase,
 		RouteHint:    s.cfg.RouteHint,
+		NodeMAC:      s.effectiveMACLocked(),
+		NodeHostname: s.nodeHostname,
 		Inhibitors:   append([]protocol.Inhibitor(nil), s.inhibitors...),
 		Services:     s.servicesWithIconsLocked(),
 	}
@@ -492,12 +545,18 @@ func (s *Server) handleWake(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "node_online", "The Node is already online")
 		return
 	}
+	mac := s.effectiveMACLocked()
+	if mac == "" {
+		s.mu.Unlock()
+		writeError(w, http.StatusConflict, "node_mac_unknown", "Node MAC is not known yet. Wait for the Node's first check-in or set KYTKIN_NODE_MAC in /etc/kytkin/hub.env.")
+		return
+	}
 	s.presence = protocol.PresenceWaking
 	s.wakeDeadline = s.now().Add(s.cfg.WakeTimeout)
 	s.phase = "waking-up"
 	s.lastError = ""
 	s.lastPower = protocol.ActionWake
-	s.addEventLocked("power", "Wake-on-LAN sent")
+	s.addEventLocked("power", "Wake-on-LAN sent to "+mac)
 	st := s.statusLocked()
 	s.mu.Unlock()
 	if s.cfg.Mock && s.mock != nil {
@@ -511,7 +570,7 @@ func (s *Server) handleWake(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 	} else {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		err := s.wake(ctx, s.cfg.NodeMAC, s.cfg.WolTarget)
+		err := s.wake(ctx, mac, s.cfg.WolTarget)
 		cancel()
 		if err != nil {
 			s.log.Warn("wake-on-lan failed", "err", err)
@@ -575,6 +634,10 @@ func (s *Server) acceptReport(rep protocol.NodeReport) []protocol.Command {
 	s.phase = ""
 	s.lastError = rep.LastError
 	s.nodeVersion = rep.Version
+	if rep.Hostname != "" {
+		s.nodeHostname = rep.Hostname
+	}
+	s.rememberMACLocked(rep.MAC)
 	s.services = append([]protocol.ServiceStatus(nil), rep.Services...)
 	s.inhibitors = append([]protocol.Inhibitor(nil), rep.Inhibitors...)
 	if wasOffline {

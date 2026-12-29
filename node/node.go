@@ -21,10 +21,12 @@ import (
 )
 
 type Node struct {
-	cfg     config
-	log     *slog.Logger
-	version string
-	client  *http.Client
+	cfg      config
+	log      *slog.Logger
+	version  string
+	hostname string
+	mac      string
+	client   *http.Client
 
 	mu            sync.Mutex
 	enabled       map[string]bool
@@ -52,10 +54,13 @@ func NewNode(cfg config, logger *slog.Logger, version string) (*Node, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	hostname, _ := os.Hostname()
 	n := &Node{
 		cfg:          cfg,
 		log:          logger,
 		version:      version,
+		hostname:     hostname,
+		mac:          detectNodeMAC(),
 		client:       &http.Client{Timeout: 15 * time.Second},
 		enabled:      make(map[string]bool),
 		lastError:    make(map[string]string),
@@ -164,6 +169,8 @@ func (n *Node) checkinOnce(ctx context.Context) error {
 	reportedResults := append([]protocol.CommandResult(nil), n.results...)
 	rep := protocol.NodeReport{
 		Version:        n.version,
+		Hostname:       n.hostname,
+		MAC:            n.mac,
 		Services:       append([]protocol.ServiceStatus(nil), n.cached...),
 		Inhibitors:     append([]protocol.Inhibitor(nil), n.inhibitors...),
 		CommandResults: reportedResults,

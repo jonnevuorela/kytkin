@@ -12,34 +12,43 @@ Requirements: Go 1.27+, Node 22+, pnpm 12+, Docker on the managed machine.
 make build
 ```
 
-Binaries are written to `bin/kytkin-hub` and `bin/kytkin-node`.
+`make build` checks for Go, Node and pnpm before starting. Binaries are written
+to `bin/kytkin-hub` and `bin/kytkin-node`, and the web panel to
+`client/web/dist`. If pnpm is unavailable, `make build-go` builds only the Go
+binaries; build the web panel on another machine with `make build-web` and pass
+its directory to `install-hub.sh --web-dir DIR`.
 
 ## 2. Install the Hub
 
 Run on the server:
 
 ```sh
-sudo scripts/install-hub.sh --binary bin/kytkin-hub --web-dir client/web/dist
-sudo editor /etc/kytkin/hub.env
-sudo systemctl enable --now kytkin-hub
+sudo scripts/install-hub.sh --listen-addr 0.0.0.0:8787
 ```
 
-Set at least `KYTKIN_TOKEN`, `KYTKIN_NODE_MAC` and `KYTKIN_WOL_TARGET` in
-`/etc/kytkin/hub.env`. `KYTKIN_LISTEN_ADDR=0.0.0.0:8787` is convenient on a
-trusted LAN; use `127.0.0.1:8787` behind a TLS reverse proxy if you expose it
-further. The same bundle installs the web panel and the `services/` catalog.
+`install-hub.sh` validates all dependencies first, installs atomically and rolls
+back on failure. It generates a random access token, writes
+`/etc/kytkin/hub.env`, enables and starts `kytkin-hub`, and prints the token for
+copying to the Node and clients. The default listen address is
+`127.0.0.1:8787`; choose a LAN address such as `0.0.0.0:8787` or a Tailscale
+address (`tailscale ip -4`) if other machines connect directly. Use `sudoedit
+/etc/kytkin/hub.env` for manual edits.
 
 ## 3. Install the Node
 
-Run on the managed machine:
+Run on the managed machine with the Hub URL and the token printed by the Hub:
 
 ```sh
-sudo scripts/install-node.sh --binary bin/kytkin-node
-sudo editor /etc/kytkin/node.env
-sudo systemctl enable --now kytkin-node
+sudo scripts/install-node.sh --hub-url http://192.168.1.10:8787 --token <token>
 ```
 
-Set `KYTKIN_HUB_URL` and the same `KYTKIN_TOKEN` in `/etc/kytkin/node.env`.
+Without flags the script reuses `/etc/kytkin/node.env` or prompts for values on
+a terminal. It validates systemd, Docker and the Compose plugin, rolls back on
+failure, prints the detected Node interface and MAC, and enables/starts the
+service. Give the MAC to the Hub by setting `KYTKIN_NODE_MAC` with `sudoedit
+/etc/kytkin/hub.env`, or let the Hub learn it automatically from the Node's
+first check-in.
+
 The Node stores installed services under `/etc/kytkin/services/` and state
 under `/var/lib/kytkin/`. On first start it copies the shipped `stream` and
 `llm` packages into `/etc/kytkin/services/` in the disabled state.

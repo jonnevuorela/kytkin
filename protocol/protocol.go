@@ -95,6 +95,8 @@ type CommandResult struct {
 // NodeReport is posted by the Node to POST /internal/node/checkin.
 type NodeReport struct {
 	Version        string          `json:"version"`
+	Hostname       string          `json:"hostname,omitempty"`
+	MAC            string          `json:"mac,omitempty"`
 	Services       []ServiceStatus `json:"services"`
 	Inhibitors     []Inhibitor     `json:"inhibitors"`
 	CommandResults []CommandResult `json:"command_results,omitempty"`
@@ -118,6 +120,8 @@ type Status struct {
 	Phase        string          `json:"phase,omitempty"`
 	RouteHint    string          `json:"route_hint,omitempty"`
 	WakeDeadline *time.Time      `json:"wake_deadline,omitempty"`
+	NodeMAC      string          `json:"node_mac,omitempty"`
+	NodeHostname string          `json:"node_hostname,omitempty"`
 }
 
 // PowerRequest is the body of POST /api/v1/power.

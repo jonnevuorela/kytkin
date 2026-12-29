@@ -16,17 +16,33 @@ var version = "dev"
 func main() {
 	mock := flag.Bool("mock", false, "run without a Node for UI development")
 	showVersion := flag.Bool("version", false, "print version and exit")
+	checkConfig := flag.Bool("check-config", false, "validate configuration and files, then exit")
+	envFile := flag.String("env-file", "", "read KEY=VALUE settings from this file first")
 	flag.Parse()
 
 	if *showVersion {
 		fmt.Println(version)
 		return
 	}
+	if *envFile != "" {
+		if err := loadEnvFile(*envFile); err != nil {
+			fmt.Fprintln(os.Stderr, "config:", err)
+			os.Exit(2)
+		}
+	}
 
 	cfg, err := loadConfig(*mock)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "config:", err)
 		os.Exit(2)
+	}
+	if *checkConfig {
+		if err := validateHubPaths(cfg); err != nil {
+			fmt.Fprintln(os.Stderr, "config:", err)
+			os.Exit(2)
+		}
+		fmt.Println("configuration ok")
+		return
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	srv, err := NewServer(cfg, logger)

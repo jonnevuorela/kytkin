@@ -15,8 +15,9 @@ export function Docs() {
         <h2 className="kt-h2">Power</h2>
         <ul className="kt-docs__list">
           <li>
-            <strong>Wake</strong> sends a Wake-on-LAN packet from the Hub. The NIC MAC and broadcast target are set
-            with <code>KYTKIN_NODE_MAC</code> and <code>KYTKIN_WOL_TARGET</code> on the Hub.
+            <strong>Wake</strong> sends a Wake-on-LAN packet from the Hub. The Node reports its primary MAC on
+            check-in and the Hub stores it; <code>KYTKIN_NODE_MAC</code> on the Hub overrides it, and
+            <code>KYTKIN_WOL_TARGET</code> sets the broadcast target.
           </li>
           <li>
             <strong>Sleep, Restart and Power off</strong> are sent to the Node as commands. On Omarchy the Node uses
