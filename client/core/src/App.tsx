@@ -1,22 +1,48 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiClient, ApiError } from './api';
-import { Instrument } from './Instrument';
-import {
-  ConflictPanel,
-  GraceCard,
-  HoldPanel,
-  LLMPanel,
-  RecoveryPanel,
-  StreamPanel,
-  Timeline,
-  type Conflict,
-} from './panels';
+import { Docs } from './Docs';
+import { ServiceEditor } from './ServiceEditor';
 import { Setup } from './Setup';
-import type { ClientConfig, ConnectionState, Override, PowerAction, Status, TimelineEntry } from './types';
-import { formatTime } from './util';
+import type {
+  CatalogEntry,
+  ClientConfig,
+  ConnectionState,
+  PowerAction,
+  ServiceStatus,
+  Status,
+  TimelineEntry,
+} from './types';
 import type { PlatformAdapter } from './platform';
 
 const STORAGE_KEY = 'kytkin.config.v1';
+const TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'services', label: 'Services' },
+  { id: 'store', label: 'Store' },
+  { id: 'docs', label: 'Docs' },
+] as const;
+type Tab = (typeof TABS)[number]['id'];
+
+const CONN_LABEL: Record<ConnectionState, string> = {
+  connecting: 'Connecting',
+  online: 'Online',
+  offline: 'Offline',
+  auth_error: 'Auth error',
+};
+
+const PRESENCE_LABEL: Record<Status['presence'], string> = {
+  ONLINE: 'Online',
+  WAKING: 'Waking up',
+  SLEEP: 'Sleeping',
+  OFFLINE: 'Offline',
+};
+
+const PRESENCE_TONE: Record<Status['presence'], string> = {
+  ONLINE: 'sage',
+  WAKING: 'amber',
+  SLEEP: 'steel',
+  OFFLINE: 'red',
+};
 
 function loadConfig(sameOrigin: boolean): ClientConfig | null {
   try {
@@ -27,7 +53,7 @@ function loadConfig(sameOrigin: boolean): ClientConfig | null {
       return { baseUrl: sameOrigin ? window.location.origin : (data.baseUrl as string), token: data.token };
     }
   } catch {
-    // ignore broken stored config
+    // broken stored config
   }
   return null;
 }
@@ -36,16 +62,46 @@ function storeConfig(cfg: ClientConfig): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
   } catch {
-    // storage can be unavailable in private windows
+    // storage can be unavailable
   }
 }
 
-const CONN_LABEL: Record<ConnectionState, string> = {
-  connecting: 'Connecting',
-  online: 'Online',
-  offline: 'Offline',
-  auth_error: 'Auth error',
-};
+function formatTime(iso?: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+}
+
+function formatDateTime(iso?: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function newServiceTemplate(): string {
+  return `x-kytkin:
+  apiVersion: kytkin/v1
+  title: My service
+  description: ""
+  version: 0.1.0
+  inhibit: while-running
+services:
+  app:
+    image: traefik/whoami:latest
+    restart: unless-stopped
+    ports:
+      - "\${APP_PORT:-8080}:80"
+`;
+}
+
+interface EditorState {
+  mode: 'edit' | 'create';
+  name: string;
+  compose: string;
+  env: string;
+}
 
 export interface KytkinAppProps {
   adapter: PlatformAdapter;
@@ -57,56 +113,26 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
   const sameOrigin = adapter.sameOrigin === true;
   const fixedUrl = sameOrigin ? window.location.origin : undefined;
   const [cfg, setCfg] = useState<ClientConfig | null>(() => initialConfig ?? loadConfig(sameOrigin));
-  const [editing, setEditing] = useState(false);
+  const [editingConnection, setEditingConnection] = useState(false);
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [status, setStatus] = useState<Status | null>(null);
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
-  const [conflict, setConflict] = useState<Conflict | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [store, setStore] = useState<CatalogEntry[]>([]);
+  const [tab, setTab] = useState<Tab>('overview');
+  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [editorError, setEditorError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const client = useMemo(() => (cfg ? new ApiClient(cfg) : null), [cfg]);
 
-  useEffect(() => {
-    if (!client) return;
-    setStatus(null);
-    setTimeline([]);
-    setConflict(null);
-    setActionError(null);
-    setConnection('connecting');
-    return client.subscribe({
-      onStatus: (next) => setStatus(next),
-      onHistory: (entries) => setTimeline(entries.slice(-50)),
-      onTimeline: (entry) =>
-        setTimeline((prev) => {
-          if (prev.some((e) => e.id === entry.id)) return prev;
-          return [...prev, entry].slice(-50);
-        }),
-      onConnection: (state) => setConnection(state),
-    });
-  }, [client]);
-
-  useEffect(() => {
-    const p = status?.presence;
-    if (!p) return;
-    if (p === 'GRACE_COUNTDOWN' || p === 'MANUAL_HOLD' || p === 'WAKING') {
-      const id = setInterval(() => setNow(Date.now()), 100);
-      setNow(Date.now());
-      return () => clearInterval(id);
-    }
-    setNow(Date.now());
-    return undefined;
-  }, [status?.presence]);
-
-  useEffect(() => {
-    if (!conflict || !status) return;
-    if (conflict.presence && conflict.presence !== status.presence) {
-      setConflict(null);
-    }
-  }, [status, conflict]);
+  const showNotice = useCallback((text: string) => {
+    setNotice(text);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(null), 2400);
+  }, []);
 
   useEffect(
     () => () => {
@@ -115,94 +141,124 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
     [],
   );
 
-  const showNotice = (text: string) => {
-    setNotice(text);
-    if (noticeTimer.current) clearTimeout(noticeTimer.current);
-    noticeTimer.current = setTimeout(() => setNotice(null), 2200);
-  };
+  useEffect(() => {
+    if (!client) return;
+    setStatus(null);
+    setTimeline([]);
+    setError(null);
+    setConnection('connecting');
+    return client.subscribe({
+      onStatus: (next) => setStatus(next),
+      onHistory: (entries) => setTimeline(entries.slice(-80)),
+      onTimeline: (entry) =>
+        setTimeline((prev) => {
+          if (prev.some((e) => e.id === entry.id)) return prev;
+          return [...prev, entry].slice(-80);
+        }),
+      onConnection: (state) => setConnection(state),
+    });
+  }, [client]);
 
-  const handleError = (e: unknown, override: Override, action?: Omit<Conflict, 'code' | 'message' | 'presence'>) => {
-    if (e instanceof ApiError) {
-      if (e.status === 401) {
+  const refreshStore = useCallback(async () => {
+    if (!client) return;
+    try {
+      setStore(await client.getStore());
+    } catch {
+      // Store is optional while offline
+    }
+  }, [client]);
+
+  useEffect(() => {
+    if (connection === 'online') void refreshStore();
+  }, [connection, refreshStore]);
+
+  const handleError = (err: unknown) => {
+    if (err instanceof ApiError) {
+      if (err.status === 401) {
         setConnection('auth_error');
         return;
       }
-      if (e.status === 409 && action) {
-        if (override === 'none') {
-          setConflict({ ...action, code: e.code, message: e.message, presence: status?.presence ?? '' });
-        } else {
-          setConflict((prev) => (prev ? { ...prev, code: e.code, message: e.message, presence: status?.presence ?? prev.presence } : prev));
-          setActionError(e.message);
-        }
-        return;
-      }
-      setActionError(e.message);
+      setError(err.message);
       return;
     }
-    setActionError(e instanceof Error ? e.message : 'Unexpected error');
+    setError(err instanceof Error ? err.message : 'Unexpected error');
   };
 
-  const actMode = async (mode: 'DESKTOP' | 'STREAM' | 'LLM', override: Override, reason?: string) => {
-    if (!client || busy) return;
-    setBusy(`mode:${mode}:${override}`);
-    setActionError(null);
+  const run = async (label: string, action: () => Promise<unknown>, done?: string) => {
+    if (busy) return;
+    setBusy(label);
+    setError(null);
     try {
-      await client.requestMode(mode, override, reason);
-      setConflict(null);
-    } catch (e) {
-      handleError(e, override, { kind: 'mode', mode });
+      await action();
+      if (done) showNotice(done);
+    } catch (err) {
+      handleError(err);
+      throw err;
     } finally {
       setBusy(null);
     }
   };
 
-  const actPower = async (action: PowerAction, override: Override, reason?: string) => {
-    if (!client || busy) return;
-    setBusy(`power:${action}:${override}`);
-    setActionError(null);
-    try {
-      await client.requestPower(action, override, reason);
-      setConflict(null);
-    } catch (e) {
-      handleError(e, override, { kind: 'power', action });
-    } finally {
-      setBusy(null);
+  const power = async (action: PowerAction) => {
+    if (!client) return;
+    if (action === 'reboot' || action === 'poweroff') {
+      const label = action === 'reboot' ? 'Restart' : 'Power off';
+      if (!window.confirm(`${label} the managed machine?`)) return;
     }
+    await run(`power:${action}`, () => client.requestPower(action), `${action} requested`).catch(() => undefined);
   };
 
-  const cancelGrace = async () => {
-    if (!client || busy) return;
-    setBusy('cancel');
-    setActionError(null);
+  const serviceAction = async (name: string, action: 'start' | 'stop' | 'restart') => {
+    if (!client) return;
+    await run(`service:${name}:${action}`, () => client.serviceAction(name, action), `${name} ${action} ok`).catch(() => undefined);
+  };
+
+  const installService = async (name: string) => {
+    if (!client) return;
+    await run(`install:${name}`, () => client.installService(name), `${name} installed`).catch(() => undefined);
+    await refreshStore();
+  };
+
+  const uninstallService = async (name: string) => {
+    if (!client) return;
+    if (!window.confirm(`Uninstall ${name}? Its containers and service files are removed.`)) return;
+    await run(`uninstall:${name}`, () => client.uninstallService(name), `${name} uninstalled`).catch(() => undefined);
+    await refreshStore();
+  };
+
+  const openEditor = (svc: ServiceStatus) => {
+    const existing = store.find((e) => e.name === svc.name);
+    const fallbackCompose = svc.compose || `x-kytkin:\n  title: ${svc.title || svc.name}\nservices:\n  app:\n    image: example\n`;
+    setEditor({
+      mode: 'edit',
+      name: svc.name,
+      compose: fallbackCompose || (existing ? '' : ''),
+      env: svc.env || '',
+    });
+    setEditorError(null);
+    setTab('services');
+  };
+
+  const openCreate = () => {
+    const example = store.find((e) => e.name === 'example');
+    void example;
+    setEditor({ mode: 'create', name: 'my-service', compose: newServiceTemplate(), env: 'APP_PORT=8080\n' });
+    setEditorError(null);
+    setTab('services');
+  };
+
+  const saveEditor = async (name: string, compose: string, env: string) => {
+    if (!client || !editor) return;
+    setEditorError(null);
     try {
-      await client.cancelOverride();
-    } catch (e) {
-      handleError(e, 'none');
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const confirmGrace = () => {
-    if (!conflict) return;
-    if (conflict.kind === 'mode' && conflict.mode) void actMode(conflict.mode, 'grace', 'switch with warning');
-    else if (conflict.kind === 'power' && conflict.action) void actPower(conflict.action, 'grace', 'switch with warning');
-  };
-
-  const copy = async (text: string, label: string) => {
-    try {
-      await adapter.copyText(text);
-      showNotice(`${label} copied`);
-    } catch {
-      setActionError('Clipboard is unavailable');
-    }
-  };
-
-  const launch = async () => {
-    try {
-      await adapter.launchMoonlight(status?.route_hint);
-    } catch {
-      setActionError('Could not launch Moonlight');
+      if (editor.mode === 'create') await client.createService(name, compose, env);
+      else await client.saveService(name, compose, env);
+      setEditor(null);
+      showNotice(`${name} saved`);
+      await refreshStore();
+    } catch (err) {
+      setEditorError(err instanceof Error ? err.message : 'Save failed');
+      throw err;
     }
   };
 
@@ -210,224 +266,295 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
     const saved = sameOrigin ? { ...next, baseUrl: window.location.origin } : next;
     storeConfig(saved);
     setCfg(saved);
-    setEditing(false);
+    setEditingConnection(false);
     setConnection('connecting');
   };
 
-  if (!cfg || editing || connection === 'auth_error') {
-    const authFailed = connection === 'auth_error' && !editing;
+  if (!cfg || editingConnection || connection === 'auth_error') {
+    const authFailed = connection === 'auth_error' && !editingConnection;
     return (
       <Setup
         initial={cfg}
-        title={editing ? 'Connection' : authFailed ? 'Token rejected' : 'Connect to master'}
-        message={authFailed ? 'The master rejected the token (401). Check the token and the master URL.' : undefined}
+        title={editingConnection ? 'Connection' : authFailed ? 'Token rejected' : 'Connect to Kytkin Hub'}
+        message={authFailed ? 'The Hub rejected the token (401). Check the token and Hub URL.' : undefined}
         fixedUrl={fixedUrl}
         onSave={saveConfig}
-        onCancel={cfg && editing ? () => setEditing(false) : undefined}
+        onCancel={cfg && editingConnection ? () => setEditingConnection(false) : undefined}
       />
     );
   }
 
   const isBusy = busy !== null;
   const presence = status?.presence;
-  const wakingTo = status?.presence === 'WAKING' ? status.desired_mode : null;
-  const streamDisabled = isBusy || presence === 'STREAM' || wakingTo === 'STREAM';
-  const llmDisabled = isBusy || presence === 'LLM' || wakingTo === 'LLM';
-  const sleepDisabled = isBusy || presence === 'SLEEP' || presence === 'OFFLINE' || wakingTo === 'SLEEP';
-  const restartDisabled = isBusy || presence === 'SLEEP' || presence === 'OFFLINE';
-  const canReturnToDesktop =
-    presence === 'STREAM' ||
-    presence === 'LLM' ||
-    (presence === 'WAKING' && (status?.desired_mode === 'STREAM' || status?.desired_mode === 'LLM'));
   const canWake = presence === 'SLEEP' || presence === 'OFFLINE';
-
-  let resultPanel: React.ReactNode = null;
-  if (status) {
-    if (status.presence === 'STREAM') {
-      resultPanel = (
-        <StreamPanel status={status} busy={isBusy} onCopy={(hint) => void copy(hint, 'Address')} onLaunch={() => void launch()} />
-      );
-    } else if (status.presence === 'LLM') {
-      resultPanel = <LLMPanel baseUrl={client?.base ?? cfg.baseUrl} inFlight={status.in_flight_llm} onCopy={(url) => void copy(url, 'Endpoint')} />;
-    } else if (status.presence === 'OFFLINE') {
-      resultPanel = (
-        <section className="kt-panel" aria-label="Gaming machine offline">
-          <h2 className="kt-h2">Gaming machine offline</h2>
-          <p className="kt-copy">
-            No check-in from the agent{status.last_seen ? ` since ${formatTime(status.last_seen)}` : ''}.
-          </p>
-          {status.last_error && <p className="kt-copy kt-error-text">{status.last_error}</p>}
-        </section>
-      );
-    } else if (status.presence === 'ERROR') {
-      resultPanel = (
-        <section className="kt-panel kt-error-panel" role="alert" aria-label="Transition error">
-          <h2 className="kt-h2">Transition failed</h2>
-          <p className="kt-copy">{status.last_error || 'The agent did not reach the target state.'}</p>
-          <p className="kt-copy kt-muted">Check the agent on the gaming machine, then request the target again.</p>
-        </section>
-      );
-    } else if (status.presence === 'SLEEP') {
-      resultPanel = (
-        <section className="kt-panel" aria-label="Machine sleeping">
-          <h2 className="kt-h2">Gaming machine sleeping</h2>
-          <p className="kt-copy">Use Wake machine to send Wake-on-LAN, or Start stream / Start LLM to wake and switch directly.</p>
-        </section>
-      );
-    } else if (status.presence === 'DESKTOP_ACTIVE' || status.presence === 'DESKTOP_IDLE') {
-      resultPanel = (
-        <section className="kt-panel" aria-label="Desktop state">
-          <h2 className="kt-h2">{status.presence === 'DESKTOP_ACTIVE' ? 'Desktop in use' : 'Desktop idle'}</h2>
-          <p className="kt-copy">
-            {status.presence === 'DESKTOP_ACTIVE'
-              ? 'A primary switch is blocked while the desktop is active. You can switch with a short cancel countdown.'
-              : 'The desktop is idle and can be released for a stream or LLM session.'}
-          </p>
-          {status.inhibitors.length > 0 && (
-            <ul className="kt-chips" aria-label="Inhibitors">
-              {status.inhibitors.map((inh, i) => (
-                <li key={`${inh.kind}-${i}`} className="kt-chip">
-                  {inh.detail || inh.kind}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      );
-    }
-  }
+  const canPower = presence === 'ONLINE';
 
   return (
     <div className={`kt-app ${embedded ? 'kt-app--compact' : ''}`}>
       <header className="kt-header">
-        <div className="kt-brand">Kytkin</div>
+        <div className="kt-brand">
+          Kytkin <span className="kt-brand__tag">LAN power &amp; services</span>
+        </div>
         <div className="kt-header__right">
-          <span className={`kt-conn kt-conn--${connection}`} title={`Master: ${cfg.baseUrl}`}>
+          <span className={`kt-conn kt-conn--${connection}`} title={`Hub: ${cfg.baseUrl}`}>
             <span className="kt-conn__dot" aria-hidden="true" />
             {CONN_LABEL[connection]}
           </span>
-          <button type="button" className="kt-btn kt-btn--ghost kt-btn--sm" onClick={() => setEditing(true)}>
+          <button type="button" className="kt-btn kt-btn--ghost kt-btn--sm" onClick={() => setEditingConnection(true)}>
             Connection
           </button>
         </div>
       </header>
 
+      <nav className="kt-tabs" aria-label="Sections">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={`kt-tabs__btn ${tab === t.id ? 'is-active' : ''}`}
+            aria-current={tab === t.id ? 'page' : undefined}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+            {t.id === 'services' && status && status.services.length > 0 && (
+              <span className="kt-tabs__count">{status.services.length}</span>
+            )}
+          </button>
+        ))}
+      </nav>
+
       {connection === 'offline' && (
         <div className="kt-banner kt-banner--offline" role="status">
-          Master unreachable — retrying. Showing the last known state.
+          Hub unreachable — retrying. Showing the last known state.
         </div>
       )}
 
-      {!status ? (
+      {error && (
+        <div className="kt-alert" role="alert">
+          <span>{error}</span>
+          <button type="button" className="kt-btn kt-btn--ghost kt-btn--sm" onClick={() => setError(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {tab === 'docs' ? (
+        <Docs />
+      ) : editor ? (
+        <ServiceEditor
+          mode={editor.mode}
+          name={editor.name}
+          compose={editor.compose}
+          env={editor.env}
+          busy={isBusy}
+          error={editorError}
+          onCancel={() => {
+            setEditor(null);
+            setEditorError(null);
+          }}
+          onSave={saveEditor}
+        />
+      ) : !status ? (
         <main className="kt-grid">
           <section className="kt-panel kt-placeholder" aria-live="polite">
-            <h2 className="kt-h2">{connection === 'offline' ? 'Master unreachable' : 'Connecting to master'}</h2>
+            <h2 className="kt-h2">{connection === 'offline' ? 'Hub unreachable' : 'Connecting to Hub'}</h2>
             <p className="kt-copy kt-muted">
-              {connection === 'offline' ? 'Retrying with backoff. Check the master URL and that the service is running.' : 'Waiting for the first state snapshot.'}
+              {connection === 'offline' ? 'Retrying with backoff. Check the Hub URL and that the service is running.' : 'Waiting for the first state snapshot.'}
             </p>
           </section>
         </main>
-      ) : (
+      ) : tab === 'overview' ? (
         <main className="kt-grid">
           <section className="kt-col kt-col--main">
-            <Instrument status={status} now={now} />
-
-            <section className="kt-panel kt-controls" aria-label="Primary actions">
-              {canWake && (
-                <button
-                  type="button"
-                  className="kt-btn kt-btn--primary kt-btn--lg kt-btn--full"
-                  onClick={() => void actMode('DESKTOP', 'none', 'wake machine')}
-                  disabled={isBusy}
-                >
-                  Wake machine
-                </button>
-              )}
-              {canReturnToDesktop && (
-                <button
-                  type="button"
-                  className="kt-btn kt-btn--primary kt-btn--lg kt-btn--full"
-                  onClick={() => void actMode('DESKTOP', 'none', 'return to desktop')}
-                  disabled={isBusy}
-                >
-                  Return to desktop
-                </button>
-              )}
-              <div className="kt-primary-row">
-                <button
-                  type="button"
-                  className="kt-btn kt-btn--primary kt-btn--lg"
-                  onClick={() => void actMode('STREAM', 'none', 'start stream')}
-                  disabled={streamDisabled}
-                >
-                  Start stream
-                </button>
-                <button
-                  type="button"
-                  className="kt-btn kt-btn--accent kt-btn--lg"
-                  onClick={() => void actMode('LLM', 'none', 'start llm')}
-                  disabled={llmDisabled}
-                >
-                  Start LLM
-                </button>
+            <section className="kt-panel kt-power">
+              <div className="kt-power__head">
+                <div>
+                  <p className="kt-eyebrow">Managed machine</p>
+                  <h2 className={`kt-power__state kt-tone--${PRESENCE_TONE[status.presence]}`}>{PRESENCE_LABEL[status.presence]}</h2>
+                </div>
+                <dl className="kt-power__meta">
+                  <div>
+                    <dt>Last check-in</dt>
+                    <dd>{formatTime(status.last_seen)}</dd>
+                  </div>
+                  {status.wake_deadline && (
+                    <div>
+                      <dt>Wake deadline</dt>
+                      <dd>{formatTime(status.wake_deadline)}</dd>
+                    </div>
+                  )}
+                </dl>
               </div>
-              <div className="kt-secondary-row">
-                <button
-                  type="button"
-                  className="kt-btn kt-btn--ghost"
-                  onClick={() => void actPower('suspend', 'none', 'sleep')}
-                  disabled={sleepDisabled}
-                >
+
+              <div className="kt-power__actions">
+                {canWake && (
+                  <button type="button" className="kt-btn kt-btn--primary kt-btn--lg" onClick={() => void power('wake')} disabled={isBusy}>
+                    Wake machine
+                  </button>
+                )}
+                <button type="button" className="kt-btn kt-btn--ghost" onClick={() => void power('suspend')} disabled={isBusy || !canPower}>
                   Sleep
                 </button>
-                <button
-                  type="button"
-                  className="kt-btn kt-btn--ghost"
-                  onClick={() => void actPower('reboot', 'none', 'restart')}
-                  disabled={restartDisabled}
-                >
+                <button type="button" className="kt-btn kt-btn--ghost" onClick={() => void power('reboot')} disabled={isBusy || !canPower}>
                   Restart
                 </button>
-                <span className="kt-small kt-muted">Primary actions never force a switch.</span>
+                <button type="button" className="kt-btn kt-btn--ghost" onClick={() => void power('poweroff')} disabled={isBusy || !canPower}>
+                  Power off
+                </button>
               </div>
+              {status.last_error && <p className="kt-copy kt-error-text">{status.last_error}</p>}
+              {isBusy && <p className="kt-copy kt-muted">Working: {busy}</p>}
             </section>
 
-            {resultPanel}
+            <section className="kt-panel">
+              <h2 className="kt-h2">Keeping the machine awake</h2>
+              {status.inhibitors.length === 0 ? (
+                <p className="kt-copy kt-muted">No Kytkin service is currently inhibiting sleep.</p>
+              ) : (
+                <ul className="kt-chips" aria-label="Sleep inhibitors">
+                  {status.inhibitors.map((inh, i) => (
+                    <li key={`${inh.kind}-${i}`} className="kt-chip">
+                      {inh.detail || inh.kind}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </section>
 
           <section className="kt-col kt-col--side">
-            {status.last_error && status.presence !== 'OFFLINE' && status.presence !== 'ERROR' && (
-              <div className="kt-alert" role="alert">
-                <span>Last transition error: {status.last_error}</span>
-              </div>
-            )}
-            {status.presence === 'GRACE_COUNTDOWN' && (
-              <GraceCard status={status} now={now} busy={isBusy} onCancel={() => void cancelGrace()} />
-            )}
-            {status.presence === 'MANUAL_HOLD' && <HoldPanel status={status} now={now} />}
-            {actionError && (
-              <div className="kt-alert" role="alert">
-                <span>{actionError}</span>
-                <button type="button" className="kt-btn kt-btn--ghost kt-btn--sm" onClick={() => setActionError(null)}>
-                  Dismiss
-                </button>
-              </div>
-            )}
-            {conflict && (
-              <ConflictPanel
-                conflict={conflict}
-                busy={isBusy}
-                onDismiss={() => setConflict(null)}
-                onConfirmGrace={confirmGrace}
-              />
-            )}
-            <RecoveryPanel
-              busy={isBusy}
-              onForceMode={(mode) => void actMode(mode, 'hard', 'force override')}
-              onForcePower={(action) => void actPower(action, 'hard', 'force override')}
-            />
-            <Timeline entries={timeline} />
+            <section className="kt-panel">
+              <h2 className="kt-h2">History</h2>
+              {timeline.length === 0 ? (
+                <p className="kt-copy kt-muted">No events yet.</p>
+              ) : (
+                <ol className="kt-timeline">
+                  {[...timeline].reverse().slice(0, 20).map((entry) => (
+                    <li key={entry.id} className={`kt-timeline__item kt-timeline__item--${entry.kind}`}>
+                      <span className="kt-timeline__time">{formatDateTime(entry.time)}</span>
+                      <span className="kt-timeline__msg">{entry.message}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
           </section>
+        </main>
+      ) : tab === 'services' ? (
+        <main className="kt-stack">
+          <div className="kt-section-head">
+            <div>
+              <h2 className="kt-h2">Services</h2>
+              <p className="kt-copy kt-muted">Enabled services start with the Node and are restarted if they stop.</p>
+            </div>
+            <button type="button" className="kt-btn kt-btn--sm" onClick={openCreate} disabled={isBusy}>
+              New service
+            </button>
+          </div>
+          {status.services.length === 0 ? (
+            <section className="kt-panel kt-placeholder">
+              <h2 className="kt-h2">No services installed</h2>
+              <p className="kt-copy kt-muted">Install a service from the Store or create a custom Compose service.</p>
+            </section>
+          ) : (
+            <div className="kt-cards">
+              {status.services.map((svc) => (
+                <article className="kt-panel kt-service" key={svc.name}>
+                  <div className="kt-service__head">
+                    <span className="kt-service__icon" aria-hidden="true">
+                      {svc.icon ? <img src={svc.icon} alt="" /> : (svc.title || svc.name).slice(0, 1).toUpperCase()}
+                    </span>
+                    <div className="kt-service__title">
+                      <h3 className="kt-h3">{svc.title || svc.name}</h3>
+                      <p className="kt-copy kt-muted kt-small">{svc.description}</p>
+                    </div>
+                    <span className={`kt-state kt-state--${svc.state}`}>
+                      {svc.enabled ? (svc.state === 'running' ? (svc.health === 'unhealthy' ? 'unhealthy' : 'running') : svc.state) : 'disabled'}
+                    </span>
+                  </div>
+                  {svc.error && <p className="kt-copy kt-error-text">{svc.error}</p>}
+                  {svc.endpoints && svc.endpoints.length > 0 && (
+                    <div className="kt-service__links">
+                      {svc.endpoints.map((ep) => (
+                        <a key={ep.url} href={ep.url} target="_blank" rel="noreferrer" className="kt-link">
+                          {ep.label}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                  <div className="kt-actions kt-service__actions">
+                    {svc.enabled ? (
+                      <button type="button" className="kt-btn kt-btn--primary kt-btn--sm" onClick={() => void serviceAction(svc.name, 'stop')} disabled={isBusy}>
+                        Stop
+                      </button>
+                    ) : (
+                      <button type="button" className="kt-btn kt-btn--primary kt-btn--sm" onClick={() => void serviceAction(svc.name, 'start')} disabled={isBusy}>
+                        Start
+                      </button>
+                    )}
+                    <button type="button" className="kt-btn kt-btn--sm" onClick={() => void serviceAction(svc.name, 'restart')} disabled={isBusy}>
+                      Restart
+                    </button>
+                    <button type="button" className="kt-btn kt-btn--sm" onClick={() => openEditor(svc)} disabled={isBusy}>
+                      Edit
+                    </button>
+                    <button type="button" className="kt-btn kt-btn--ghost kt-btn--sm" onClick={() => void uninstallService(svc.name)} disabled={isBusy}>
+                      Uninstall
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </main>
+      ) : (
+        <main className="kt-stack">
+          <div className="kt-section-head">
+            <div>
+              <h2 className="kt-h2">Store</h2>
+              <p className="kt-copy kt-muted">Service packages bundled with Kytkin. Added by pull request to the service catalog.</p>
+            </div>
+            <button type="button" className="kt-btn kt-btn--sm" onClick={() => void refreshStore()} disabled={connection !== 'online'}>
+              Refresh
+            </button>
+          </div>
+          {store.length === 0 ? (
+            <section className="kt-panel kt-placeholder">
+              <p className="kt-copy kt-muted">No catalog entries found. Check <code>KYTKIN_CATALOG_DIR</code> on the Hub.</p>
+            </section>
+          ) : (
+            <div className="kt-cards">
+              {store.map((entry) => (
+                <article className="kt-panel kt-service" key={entry.name}>
+                  <div className="kt-service__head">
+                    <span className="kt-service__icon" aria-hidden="true">
+                      {entry.icon ? <img src={entry.icon} alt="" /> : entry.title.slice(0, 1).toUpperCase()}
+                    </span>
+                    <div className="kt-service__title">
+                      <h3 className="kt-h3">{entry.title}</h3>
+                      <p className="kt-copy kt-muted kt-small">{entry.description}</p>
+                    </div>
+                    {entry.installed && <span className="kt-state kt-state--installed">installed</span>}
+                  </div>
+                  {entry.inputs && entry.inputs.length > 0 && (
+                    <p className="kt-copy kt-muted kt-small">
+                      Configurable: {entry.inputs.map((i) => i.label).join(', ')}
+                    </p>
+                  )}
+                  <div className="kt-actions">
+                    <button
+                      type="button"
+                      className="kt-btn kt-btn--primary kt-btn--sm"
+                      onClick={() => void installService(entry.name)}
+                      disabled={isBusy || entry.installed}
+                    >
+                      {entry.installed ? 'Installed' : 'Install'}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </main>
       )}
 

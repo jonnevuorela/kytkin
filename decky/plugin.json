@@ -5,7 +5,7 @@
   "api_version": 1,
   "publish": {
     "tags": ["control", "remote"],
-    "description": "Control plane for a Linux gaming machine and homelab server.",
+    "description": "Power and services for a LAN machine from your Steam Deck.",
     "image": ""
   }
 }

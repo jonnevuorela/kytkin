@@ -10,12 +10,12 @@
 
 Prefixes follow the common convention (`feat:`, `fix:`, `docs:`, `ci:`,
 `refactor:`, `test:`, `chore:`). Release Please uses them to version the
-components under `protocol/`, `state/`, `wol/`, `master/`, `slave/`, `client/`,
+components under `protocol/`, `servicespec/`, `wol/`, `hub/`, `node/`, `client/`,
 `decky/` and `deploy/`.
 
 ## Code
 
-- Go: standard library first, keep packages small, no hidden I/O in `state`.
+- Go: standard library first, keep packages small; the Hub owns state and the Node owns host I/O.
 - TypeScript/React: strict mode, shared UI lives in `client/core`.
 - Device or user specific values never belong in the repository. Use the
   environment variables documented in `.env.example` and example files.

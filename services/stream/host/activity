@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stream is active while a Wolf app session container is running.
+# The persistent Wolf server is named "wolf"; app sessions are Wolf<App>_<id>.
+docker ps --format '{{.Names}}' 2>/dev/null | grep -Eq '^Wolf[A-Za-z0-9_-]+_[A-Za-z0-9-]+$'

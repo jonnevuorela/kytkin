@@ -1,146 +1,145 @@
-// Package protocol holds the wire types shared by the master, the slave
-// agent and the clients.
+// Package protocol holds the wire types shared by Kytkin Hub, Node and clients.
 package protocol
 
 import "time"
 
-// Mode is the resource owner of the gaming machine.
-type Mode string
-
-const (
-	ModeDesktop Mode = "DESKTOP"
-	ModeStream  Mode = "STREAM"
-	ModeLLM     Mode = "LLM"
-	ModeSleep   Mode = "SLEEP"
-)
-
-// Presence is the externally visible state of the gaming machine.
+// Presence describes the power state of the managed machine.
 type Presence string
 
 const (
-	PresenceSleep          Presence = "SLEEP"
-	PresenceWaking         Presence = "WAKING"
-	PresenceDesktopActive  Presence = "DESKTOP_ACTIVE"
-	PresenceDesktopIdle    Presence = "DESKTOP_IDLE"
-	PresenceStream         Presence = "STREAM"
-	PresenceLLM            Presence = "LLM"
-	PresenceGraceCountdown Presence = "GRACE_COUNTDOWN"
-	PresenceManualHold     Presence = "MANUAL_HOLD"
-	PresenceOffline        Presence = "OFFLINE"
-	PresenceError          Presence = "ERROR"
+	PresenceOnline  Presence = "ONLINE"
+	PresenceWaking  Presence = "WAKING"
+	PresenceSleep   Presence = "SLEEP"
+	PresenceOffline Presence = "OFFLINE"
 )
 
-// Override is the force level of a state change request.
-type Override string
-
-const (
-	OverrideNone  Override = "none"
-	OverrideGrace Override = "grace"
-	OverrideHard  Override = "hard"
-)
-
-// PowerAction is a requested power transition.
+// PowerAction is a remote power command. Wake is handled by the Hub with
+// Wake-on-LAN; the others are executed by the Node.
 type PowerAction string
 
 const (
-	PowerNone     PowerAction = "none"
-	PowerSuspend  PowerAction = "suspend"
-	PowerPoweroff PowerAction = "poweroff"
-	PowerReboot   PowerAction = "reboot"
+	ActionSuspend  PowerAction = "suspend"
+	ActionReboot   PowerAction = "reboot"
+	ActionPoweroff PowerAction = "poweroff"
+	ActionWake     PowerAction = "wake"
 )
 
-// Phase is a coarse progress marker reported by the slave while a
-// transition is running. The UI uses it to show what is being done.
-type Phase string
-
-const (
-	PhaseWolSent          Phase = "wol-sent"
-	PhaseHostBooting      Phase = "host-booting"
-	PhaseUnloadingDesktop Phase = "unloading-desktop"
-	PhaseStartingWolf     Phase = "starting-wolf"
-	PhaseStartingStrata   Phase = "starting-strata"
-	PhaseStoppingStream   Phase = "stopping-stream"
-	PhaseStoppingStrata   Phase = "stopping-strata"
-	PhaseSuspending       Phase = "suspending"
-	PhasePoweroff         Phase = "powering-off"
-	PhaseRebooting        Phase = "rebooting"
-)
-
-// Inhibitor explains why the desktop is not considered idle.
+// Inhibitor explains why Kytkin is keeping the machine awake.
 type Inhibitor struct {
 	Kind   string `json:"kind"`
 	Detail string `json:"detail,omitempty"`
 }
 
-// Status is the snapshot returned by GET /api/v1/status and pushed over SSE.
-type Status struct {
-	Presence        Presence    `json:"presence"`
-	DesiredMode     Mode        `json:"desired_mode"`
-	StateVersion    uint64      `json:"state_version"`
-	LastSeen        *time.Time  `json:"last_seen,omitempty"`
-	LastInputAgeS   *float64    `json:"last_input_age_s,omitempty"`
-	Inhibitors      []Inhibitor `json:"inhibitors"`
-	InFlightLLM     int         `json:"in_flight_llm"`
-	GraceRemainingS *float64    `json:"grace_remaining_s,omitempty"`
-	GraceTotalS     *float64    `json:"grace_total_s,omitempty"`
-	GraceDeadline   *time.Time  `json:"grace_deadline,omitempty"`
-	GraceTarget     Mode        `json:"grace_target,omitempty"`
-	ManualHoldUntil *time.Time  `json:"manual_hold_until,omitempty"`
-	LastError       string      `json:"last_error,omitempty"`
-	WolfReady       bool        `json:"wolf_ready"`
-	StrataReady     bool        `json:"strata_ready"`
-	Phase           Phase       `json:"phase,omitempty"`
-	PendingPower    PowerAction `json:"pending_power,omitempty"`
-	RouteHint       string      `json:"route_hint,omitempty"`
+// Endpoint is a link shown on a service card.
+type Endpoint struct {
+	Label string `json:"label"`
+	URL   string `json:"url"`
 }
 
-// ModeRequest is the body of POST /api/v1/mode.
-type ModeRequest struct {
-	Mode     Mode     `json:"mode"`
-	Override Override `json:"override"`
-	Reason   string   `json:"reason,omitempty"`
+// ServiceStatus is the Node's view of one installed service.
+type ServiceStatus struct {
+	Name        string     `json:"name"`
+	Title       string     `json:"title,omitempty"`
+	Description string     `json:"description,omitempty"`
+	Icon        string     `json:"icon,omitempty"`
+	Version     string     `json:"version,omitempty"`
+	Installed   bool       `json:"installed"`
+	Enabled     bool       `json:"enabled"`
+	State       string     `json:"state"`
+	Health      string     `json:"health,omitempty"`
+	Error       string     `json:"error,omitempty"`
+	Compose     string     `json:"compose,omitempty"`
+	Env         string     `json:"env,omitempty"`
+	Endpoints   []Endpoint `json:"endpoints,omitempty"`
+}
+
+// Input describes one configurable value of a service package.
+type Input struct {
+	Key         string `json:"key"`
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+	Type        string `json:"type,omitempty"`
+	Default     string `json:"default,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+}
+
+// CatalogEntry is a service package available in the Store.
+type CatalogEntry struct {
+	Name        string   `json:"name"`
+	Title       string   `json:"title"`
+	Description string   `json:"description,omitempty"`
+	Icon        string   `json:"icon,omitempty"`
+	Version     string   `json:"version,omitempty"`
+	Inputs      []Input  `json:"inputs,omitempty"`
+	Requires    []string `json:"requires,omitempty"`
+	Installed   bool     `json:"installed"`
+}
+
+// Command is queued by the Hub and executed by the Node on its next check-in.
+type Command struct {
+	ID      string `json:"id"`
+	Type    string `json:"type"`
+	Name    string `json:"name,omitempty"`
+	Compose string `json:"compose,omitempty"`
+	Env     string `json:"env,omitempty"`
+}
+
+// CommandResult is returned by the Node on the next check-in.
+type CommandResult struct {
+	ID     string `json:"id"`
+	OK     bool   `json:"ok"`
+	Error  string `json:"error,omitempty"`
+	Output string `json:"output,omitempty"`
+}
+
+// NodeReport is posted by the Node to POST /internal/node/checkin.
+type NodeReport struct {
+	Version        string          `json:"version"`
+	Services       []ServiceStatus `json:"services"`
+	Inhibitors     []Inhibitor     `json:"inhibitors"`
+	CommandResults []CommandResult `json:"command_results,omitempty"`
+	LastError      string          `json:"last_error,omitempty"`
+}
+
+// CheckinResponse tells the Node what to do next.
+type CheckinResponse struct {
+	StateVersion uint64    `json:"state_version"`
+	Commands     []Command `json:"commands,omitempty"`
+}
+
+// Status is returned by GET /api/v1/status and pushed over SSE.
+type Status struct {
+	Presence     Presence        `json:"presence"`
+	StateVersion uint64          `json:"state_version"`
+	LastSeen     *time.Time      `json:"last_seen,omitempty"`
+	LastError    string          `json:"last_error,omitempty"`
+	Inhibitors   []Inhibitor     `json:"inhibitors"`
+	Services     []ServiceStatus `json:"services"`
+	Phase        string          `json:"phase,omitempty"`
+	RouteHint    string          `json:"route_hint,omitempty"`
+	WakeDeadline *time.Time      `json:"wake_deadline,omitempty"`
 }
 
 // PowerRequest is the body of POST /api/v1/power.
 type PowerRequest struct {
-	Action   PowerAction `json:"action"`
-	Override Override    `json:"override"`
-	Reason   string      `json:"reason,omitempty"`
+	Action PowerAction `json:"action"`
+	Reason string      `json:"reason,omitempty"`
 }
 
-// SlaveReport is posted by the slave to POST /internal/slave/checkin.
-type SlaveReport struct {
-	Mode            Mode        `json:"mode"`
-	AppliedVersion  uint64      `json:"applied_version"`
-	LastInputAgeS   float64     `json:"last_input_age_s"`
-	DesktopIdle     bool        `json:"desktop_idle"`
-	Inhibitors      []Inhibitor `json:"inhibitors"`
-	WolfReady       bool        `json:"wolf_ready"`
-	StrataReady     bool        `json:"strata_ready"`
-	Phase           Phase       `json:"phase,omitempty"`
-	CancelOverride  bool        `json:"cancel_override,omitempty"`
-	EscapeRequested bool        `json:"escape_requested,omitempty"`
-	Error           string      `json:"error,omitempty"`
+// SaveServiceRequest is the body of PUT /api/v1/services/{name} and
+// POST /api/v1/services. Name is only read when creating a service.
+type SaveServiceRequest struct {
+	Name    string `json:"name,omitempty"`
+	Compose string `json:"compose"`
+	Env     string `json:"env"`
 }
 
-// CheckinResponse tells the slave what the master wants it to do.
-type CheckinResponse struct {
-	DesiredMode  Mode        `json:"desired_mode"`
-	Override     Override    `json:"override"`
-	StateVersion uint64      `json:"state_version"`
-	Deadline     *time.Time  `json:"deadline,omitempty"`
-	PowerAction  PowerAction `json:"power_action,omitempty"`
-	GraceTarget  Mode        `json:"grace_target,omitempty"`
-	InFlightLLM  int         `json:"in_flight_llm"`
-}
-
-// TimelineEntry is one line in the control plane event log.
+// TimelineEntry is one line in the Hub event log.
 type TimelineEntry struct {
-	ID       uint64    `json:"id"`
-	Time     time.Time `json:"time"`
-	Kind     string    `json:"kind"`
-	Presence Presence  `json:"presence,omitempty"`
-	Message  string    `json:"message"`
+	ID      uint64    `json:"id"`
+	Time    time.Time `json:"time"`
+	Kind    string    `json:"kind"`
+	Message string    `json:"message"`
 }
 
 // ErrorResponse is returned for every non-2xx API response.

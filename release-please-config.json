@@ -9,20 +9,20 @@
       "component": "protocol",
       "release-type": "simple"
     },
-    "state": {
-      "component": "state",
-      "release-type": "simple"
-    },
     "wol": {
       "component": "wol",
       "release-type": "simple"
     },
-    "master": {
-      "component": "master",
+    "servicespec": {
+      "component": "servicespec",
       "release-type": "simple"
     },
-    "slave": {
-      "component": "slave",
+    "hub": {
+      "component": "hub",
+      "release-type": "simple"
+    },
+    "node": {
+      "component": "node",
       "release-type": "simple"
     },
     "client": {

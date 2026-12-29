@@ -1,0 +1,21 @@
+[Unit]
+Description=Kytkin Hub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kytkin
+Group=kytkin
+EnvironmentFile=/etc/kytkin/hub.env
+ExecStart=/usr/local/bin/kytkin-hub
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/kytkin
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

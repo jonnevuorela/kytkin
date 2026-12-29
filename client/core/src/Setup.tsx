@@ -5,13 +5,13 @@ interface Props {
   initial?: ClientConfig | null;
   title?: string;
   message?: string;
-  /** When set, the master URL is fixed by the page origin and only the token is asked. */
+  /** When set, the Hub URL is fixed by the page origin and only the token is asked. */
   fixedUrl?: string;
   onSave: (cfg: ClientConfig) => void;
   onCancel?: () => void;
 }
 
-export function Setup({ initial, title = 'Connect to master', message, fixedUrl, onSave, onCancel }: Props) {
+export function Setup({ initial, title = 'Connect to Kytkin Hub', message, fixedUrl, onSave, onCancel }: Props) {
   const [baseUrl, setBaseUrl] = useState(initial?.baseUrl ?? '');
   const [token, setToken] = useState(initial?.token ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -44,11 +44,11 @@ export function Setup({ initial, title = 'Connect to master', message, fixedUrl,
         <form className="kt-form" onSubmit={submit} noValidate>
           {fixedUrl ? (
             <p className="kt-copy kt-small">
-              Master: <code className="kt-inline-code">{fixedUrl}</code>
+              Hub: <code className="kt-inline-code">{fixedUrl}</code>
             </p>
           ) : (
             <label className="kt-field">
-              <span className="kt-field__label">Master URL</span>
+              <span className="kt-field__label">Hub URL</span>
               <input
                 className="kt-input"
                 type="url"

@@ -79,7 +79,7 @@ def main() -> None:
         if len(js) < 100:
             fail("dist/index.js looks empty")
         # Decky's CEF page is https://steamloopback.host; direct fetches to a
-        # plain-HTTP master are blocked. Runtime traffic must go through the
+        # plain-HTTP Hub are blocked. Runtime traffic must go through the
         # plugin's Python backend (proxy callable).
         for needle in ("fetch(", "EventSource", "XMLHttpRequest"):
             if needle in js:

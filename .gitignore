@@ -2,7 +2,6 @@
 .env
 *.env
 !.env.example
-!deploy/wolf/wolf.env.example
 decky/config.json
 
 # build output

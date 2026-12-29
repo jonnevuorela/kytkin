@@ -1,6 +1,6 @@
 export interface PlatformAdapter {
   name: 'web' | 'desktop' | 'decky';
-  /** True when the UI is served by the master itself (same-origin web/PWA). */
+  /** True when the UI is served by the Hub itself (same-origin web/PWA). */
   sameOrigin?: boolean;
   /** Launch Moonlight or hand the user a usable connection address. */
   launchMoonlight(target?: string): void | Promise<void>;

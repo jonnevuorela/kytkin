@@ -1,9 +1,9 @@
 go 1.27
 
 use (
-	./master
+	./hub
+	./node
 	./protocol
-	./slave
-	./state
+	./servicespec
 	./wol
 )

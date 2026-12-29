@@ -1,0 +1,18 @@
+x-kytkin:
+  apiVersion: kytkin/v1
+  title: Example
+  description: Minimal service template for Kytkin
+  icon: icon.svg
+  version: 0.1.0
+  inhibit: false
+  inputs:
+    - key: EXAMPLE_PORT
+      label: Host port
+      default: "8080"
+
+services:
+  example:
+    image: traefik/whoami:latest
+    restart: unless-stopped
+    ports:
+      - "${EXAMPLE_PORT:-8080}:80"

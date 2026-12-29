@@ -24,7 +24,7 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  master:
+  hub:
     needs: release-please
     if: needs.release-please.outputs.releases_created == 'true'
     runs-on: ubuntu-latest
@@ -35,10 +35,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(jq -r '.["master"]' .release-please-manifest.json)
-          tag="master-v${version}"
+          version=$(jq -r '.["hub"]' .release-please-manifest.json)
+          tag="hub-v${version}"
           present=false
-          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'kytkin-master-linux-amd64'; then
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'kytkin-hub-linux-amd64'; then
             present=true
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -60,14 +60,14 @@ jobs:
         run: |
           mkdir -p out
           for arch in amd64 arm64; do
-            (cd master && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath \
+            (cd hub && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath \
               -ldflags "-s -w -X main.version=${VERSION}" \
-              -o "../out/kytkin-master-linux-${arch}" .)
+              -o "../out/kytkin-hub-linux-${arch}" .)
           done
-          (cd out && sha256sum kytkin-master-linux-* > checksums-master.txt)
+          (cd out && sha256sum kytkin-hub-linux-* > checksums-hub.txt)
           gh release upload "$TAG" out/* --clobber
 
-  slave:
+  node:
     needs: release-please
     if: needs.release-please.outputs.releases_created == 'true'
     runs-on: ubuntu-latest
@@ -78,10 +78,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(jq -r '.["slave"]' .release-please-manifest.json)
-          tag="slave-v${version}"
+          version=$(jq -r '.["node"]' .release-please-manifest.json)
+          tag="node-v${version}"
           present=false
-          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'kytkin-slave-linux-amd64'; then
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'kytkin-node-linux-amd64'; then
             present=true
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -102,10 +102,10 @@ jobs:
           TAG: ${{ steps.rel.outputs.tag }}
         run: |
           mkdir -p out
-          (cd slave && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+          (cd node && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
             -ldflags "-s -w -X main.version=${VERSION}" \
-            -o ../out/kytkin-slave-linux-amd64 .)
-          (cd out && sha256sum kytkin-slave-linux-amd64 > checksums-slave.txt)
+            -o ../out/kytkin-node-linux-amd64 .)
+          (cd out && sha256sum kytkin-node-linux-amd64 > checksums-node.txt)
           gh release upload "$TAG" out/* --clobber
 
   client:
@@ -249,7 +249,7 @@ jobs:
           TAG: ${{ steps.rel.outputs.tag }}
         run: |
           mkdir -p out/stage
-          cp -r deploy scripts .env.example README.md LICENSE out/stage/
+          cp -r deploy scripts services docs .env.example README.md LICENSE out/stage/
           (cd out/stage && tar -czf "../kytkin-deploy-v${VERSION}.tar.gz" .)
           (cd out && sha256sum "kytkin-deploy-v${VERSION}.tar.gz" > checksums-deploy.txt)
           gh release upload "$TAG" out/kytkin-deploy-*.tar.gz out/checksums-deploy.txt --clobber

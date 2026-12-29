@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [protocol, state, wol, master, slave]
+        module: [protocol, servicespec, wol, hub, node]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -53,7 +53,7 @@ jobs:
           python3 scripts/check-decky-zip.py dist-ci/kytkin-decky-v0.0.0.zip
       - name: Check shell scripts
         run: |
-          for script in scripts/*.sh deploy/scripts/*.sh; do
+          for script in scripts/*.sh; do
             echo "checking $script"
             bash -n "$script"
           done

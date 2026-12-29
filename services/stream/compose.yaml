@@ -1,0 +1,49 @@
+x-kytkin:
+  apiVersion: kytkin/v1
+  title: Stream
+  description: Moonlight game streaming with Wolf and host game libraries
+  icon: icon.svg
+  version: 0.1.0
+  inhibit: activity
+  inhibitCheck: host/activity
+  inputs:
+    - key: WOLF_STEAM_LIBRARY
+      label: Steam library
+      type: path
+      description: Host Steam directory containing steamapps (for example /home/alice/.local/share/Steam)
+      required: true
+    - key: WOLF_RENDER_NODE
+      label: GPU render node
+      default: /dev/dri/renderD128
+    - key: WOLF_IMAGE_TAG
+      label: Wolf image tag
+      default: stable
+    - key: KYTKIN_WOLF_HOSTNAME_PREFIX
+      label: Container hostname prefix
+      default: kytkin
+      description: Steam gets <prefix>-steam as its stable hostname
+  requires:
+    - device:/dev/dri
+    - device:/dev/uinput
+    - command:docker
+
+services:
+  wolf:
+    image: ghcr.io/games-on-whales/wolf:${WOLF_IMAGE_TAG:-stable}
+    container_name: wolf
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - /etc/wolf:/etc/wolf:rw
+      - /var/run/docker.sock:/var/run/docker.sock:rw
+      - /dev/:/dev/:rw
+      - /run/udev:/run/udev:rw
+      - ${WOLF_STEAM_LIBRARY:-/srv/steam-library}:${WOLF_STEAM_LIBRARY:-/srv/steam-library}:rw
+    devices:
+      - /dev/dri
+      - /dev/uinput
+      - /dev/uhid
+    device_cgroup_rules:
+      - 'c 13:* rmw'
+    environment:
+      - WOLF_RENDER_NODE=${WOLF_RENDER_NODE:-/dev/dri/renderD128}

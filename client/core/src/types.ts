@@ -1,62 +1,68 @@
-export type Presence =
-  | 'SLEEP'
-  | 'WAKING'
-  | 'DESKTOP_ACTIVE'
-  | 'DESKTOP_IDLE'
-  | 'STREAM'
-  | 'LLM'
-  | 'GRACE_COUNTDOWN'
-  | 'MANUAL_HOLD'
-  | 'OFFLINE'
-  | 'ERROR';
-
-export type Mode = 'DESKTOP' | 'STREAM' | 'LLM' | 'SLEEP';
-export type Override = 'none' | 'grace' | 'hard';
-export type PowerAction = 'suspend' | 'poweroff' | 'reboot';
-
-export type Phase =
-  | 'wol-sent'
-  | 'host-booting'
-  | 'unloading-desktop'
-  | 'starting-wolf'
-  | 'starting-strata'
-  | 'stopping-stream'
-  | 'stopping-strata'
-  | 'suspending'
-  | 'powering-off'
-  | 'rebooting';
+export type Presence = 'ONLINE' | 'WAKING' | 'SLEEP' | 'OFFLINE';
+export type PowerAction = 'wake' | 'suspend' | 'reboot' | 'poweroff';
 
 export interface Inhibitor {
   kind: string;
   detail?: string;
 }
 
+export interface Endpoint {
+  label: string;
+  url: string;
+}
+
+export interface ServiceStatus {
+  name: string;
+  title?: string;
+  description?: string;
+  icon?: string;
+  version?: string;
+  installed: boolean;
+  enabled: boolean;
+  state: string;
+  health?: string;
+  error?: string;
+  compose?: string;
+  env?: string;
+  endpoints?: Endpoint[];
+}
+
+export interface CatalogInput {
+  key: string;
+  label: string;
+  description?: string;
+  type?: string;
+  default?: string;
+  required?: boolean;
+}
+
+export interface CatalogEntry {
+  name: string;
+  title: string;
+  description?: string;
+  icon?: string;
+  version?: string;
+  inputs?: CatalogInput[];
+  requires?: string[];
+  installed: boolean;
+}
+
 export interface Status {
   presence: Presence;
-  desired_mode: Mode;
   state_version: number;
   last_seen?: string;
-  last_input_age_s?: number;
-  inhibitors: Inhibitor[];
-  in_flight_llm: number;
-  grace_remaining_s?: number;
-  grace_total_s?: number;
-  grace_deadline?: string;
-  grace_target?: Mode;
-  manual_hold_until?: string;
   last_error?: string;
-  wolf_ready: boolean;
-  strata_ready: boolean;
-  phase?: Phase;
-  pending_power?: PowerAction | 'none';
+  inhibitors: Inhibitor[];
+  services: ServiceStatus[];
+  phase?: string;
   route_hint?: string;
+  wake_deadline?: string;
 }
 
 export interface TimelineEntry {
   id: number;
   time: string;
   kind: string;
-  presence?: Presence;
   message: string;
 }
 

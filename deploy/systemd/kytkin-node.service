@@ -1,0 +1,14 @@
+[Unit]
+Description=Kytkin Node
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/kytkin/node.env
+ExecStart=/usr/local/bin/kytkin-node
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

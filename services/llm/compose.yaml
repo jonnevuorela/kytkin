@@ -1,0 +1,31 @@
+x-kytkin:
+  apiVersion: kytkin/v1
+  title: LLM
+  description: Local OpenAI-compatible LLM server (Strata)
+  icon: icon.svg
+  version: 0.1.0
+  inputs:
+    - key: LLM_IMAGE
+      label: Container image
+      default: ghcr.io/jeffgeiser/strata:latest
+    - key: LLM_PORT
+      label: Host port
+      default: "8080"
+    - key: LLM_MODEL_PATH
+      label: Model directory
+      type: path
+      description: Host directory containing the model files
+      required: true
+  requires:
+    - command:docker
+
+services:
+  llm:
+    image: ${LLM_IMAGE:-ghcr.io/jeffgeiser/strata:latest}
+    restart: unless-stopped
+    ports:
+      - "${LLM_PORT:-8080}:8080"
+    volumes:
+      - ${LLM_MODEL_PATH:-/srv/models}:/models:ro
+    environment:
+      - STRATA_MODELS_DIR=/models

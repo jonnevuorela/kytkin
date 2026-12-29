@@ -352,7 +352,7 @@ class Plugin:
 
     async def proxy(self, method: str, base_url: str, token: str, path: str, body: str = "") -> dict[str, Any]:
         """Optional REST proxy when the Steam browser blocks direct requests."""
-        if method not in ("GET", "POST"):
+        if method not in ("GET", "POST", "PUT", "DELETE"):
             return {"ok": False, "error": "method not allowed"}
         if not (base_url.startswith("http://") or base_url.startswith("https://")):
             return {"ok": False, "error": "invalid base url"}

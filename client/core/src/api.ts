@@ -1,8 +1,8 @@
 import type {
+  CatalogEntry,
   ClientConfig,
   ConnectionState,
   ErrorBody,
-  Override,
   PowerAction,
   Status,
   TimelineEntry,
@@ -71,12 +71,10 @@ export class ApiClient {
       });
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') throw err;
-      throw new ApiError(0, 'network', 'Master is unreachable');
+      throw new ApiError(0, 'network', 'Kytkin Hub is unreachable');
     }
     const text = await res.text();
-    if (!res.ok) {
-      throw parseError(text, res.status);
-    }
+    if (!res.ok) throw parseError(text, res.status);
     if (!text) return undefined as T;
     return JSON.parse(text) as T;
   }
@@ -89,22 +87,35 @@ export class ApiClient {
     return this.request<TimelineEntry[]>('GET', '/api/v1/timeline');
   }
 
-  requestMode(mode: 'DESKTOP' | 'STREAM' | 'LLM', override: Override, reason?: string): Promise<Status> {
-    return this.request<Status>('POST', '/api/v1/mode', { mode, override, ...(reason ? { reason } : {}) });
+  getStore(): Promise<CatalogEntry[]> {
+    return this.request<CatalogEntry[]>('GET', '/api/v1/store');
   }
 
-  requestPower(action: PowerAction, override: Override, reason?: string): Promise<Status> {
-    return this.request<Status>('POST', '/api/v1/power', { action, override, ...(reason ? { reason } : {}) });
+  requestPower(action: PowerAction, reason?: string): Promise<Status> {
+    return this.request<Status>('POST', '/api/v1/power', { action, ...(reason ? { reason } : {}) });
   }
 
-  cancelOverride(): Promise<Status> {
-    return this.request<Status>('POST', '/api/v1/override/cancel');
+  serviceAction(name: string, action: 'start' | 'stop' | 'restart'): Promise<Status> {
+    return this.request<Status>('POST', `/api/v1/services/${encodeURIComponent(name)}/${action}`);
   }
 
-  /**
-   * Opens the SSE stream using fetch so the Authorization header can be sent.
-   * Reconnects with exponential backoff until the returned function is called.
-   */
+  installService(name: string): Promise<Status> {
+    return this.request<Status>('POST', `/api/v1/store/${encodeURIComponent(name)}/install`);
+  }
+
+  uninstallService(name: string): Promise<Status> {
+    return this.request<Status>('DELETE', `/api/v1/services/${encodeURIComponent(name)}`);
+  }
+
+  saveService(name: string, compose: string, env: string): Promise<Status> {
+    return this.request<Status>('PUT', `/api/v1/services/${encodeURIComponent(name)}`, { compose, env });
+  }
+
+  createService(name: string, compose: string, env: string): Promise<Status> {
+    return this.request<Status>('POST', '/api/v1/services', { name, compose, env });
+  }
+
+  /** SSE via fetch so the Authorization header can be sent. */
   subscribe(handlers: SubscriptionHandlers): () => void {
     let stopped = false;
     let controller: AbortController | null = null;
@@ -126,7 +137,7 @@ export class ApiClient {
         else if (event === 'history') handlers.onHistory(JSON.parse(payload) as TimelineEntry[]);
         else if (event === 'timeline') handlers.onTimeline(JSON.parse(payload) as TimelineEntry);
       } catch {
-        // ignore malformed frames and keep the stream alive
+        // ignore malformed frames
       }
     };
 
@@ -137,10 +148,7 @@ export class ApiClient {
       let authFailed = false;
       try {
         const res = await fetch(this.baseUrl + '/api/v1/events', {
-          headers: {
-            Authorization: `Bearer ${this.token}`,
-            Accept: 'text/event-stream',
-          },
+          headers: { Authorization: `Bearer ${this.token}`, Accept: 'text/event-stream' },
           signal: controller.signal,
           cache: 'no-store',
         });

@@ -1,7 +1,7 @@
 {
   "name": "Kytkin",
   "short_name": "Kytkin",
-  "description": "Control plane for a Linux gaming machine and homelab server.",
+  "description": "LAN power management and modular Docker services.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
