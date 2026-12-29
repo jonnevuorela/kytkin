@@ -6,6 +6,7 @@ import type {
   PowerAction,
   Status,
   TimelineEntry,
+  UpdateStatus,
 } from './types';
 
 export class ApiError extends Error {
@@ -89,6 +90,10 @@ export class ApiClient {
 
   getStore(): Promise<CatalogEntry[]> {
     return this.request<CatalogEntry[]>('GET', '/api/v1/store');
+  }
+
+  getUpdate(): Promise<UpdateStatus> {
+    return this.request<UpdateStatus>('GET', '/api/v1/update');
   }
 
   requestPower(action: PowerAction, reason?: string): Promise<Status> {

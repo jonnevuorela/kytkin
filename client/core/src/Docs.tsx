@@ -40,6 +40,15 @@ curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/insta
       </section>
 
       <section className="kt-panel kt-docs__section">
+        <h2 className="kt-h2">Updates</h2>
+        <p className="kt-copy">
+          The Hub checks GitHub releases periodically and the web panel shows a banner when a newer version exists.
+          The banner lists whether the Hub, the Node or both need an update and provides copyable update commands.
+          Updates are never installed automatically. Set <code>KYTKIN_UPDATE_CHECK=false</code> to disable checks.
+        </p>
+      </section>
+
+      <section className="kt-panel kt-docs__section">
         <h2 className="kt-h2">Clients</h2>
         <p className="kt-copy">
           The Hub hosts the web panel at the Hub URL. Open it in a desktop or mobile browser or install

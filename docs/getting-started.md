@@ -78,7 +78,11 @@ shows power state, Wake/Sleep/Restart/Power off, active sleep inhibitors and the
 event log. The **Services** tab lists installed services. The **Store** tab
 lists bundled packages. The **Docs** tab repeats the core guide in the panel.
 
-## 4. Stream service
+## 4. Updates
+
+The Hub checks GitHub releases and shows an update banner in the web panel when a newer version exists. The banner lists the current Hub and Node versions and provides copyable update commands for each machine. Updates are not installed automatically. Set `KYTKIN_UPDATE_CHECK=false` in `/etc/kytkin/hub.env` to disable the check.
+
+## 5. Stream service
 
 The `stream` service wraps Wolf + Moonlight. Open **Services → Stream → Edit**
 and check the Environment values:
@@ -107,14 +111,14 @@ curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/wolf-
 Or read the pairing URL from the Stream container logs. While a Wolf session
 container is active, the Node inhibits sleep and Omarchy's idle/lock cycle.
 
-## 5. LLM service
+## 6. LLM service
 
 The `llm` service is a generic Compose wrapper around an OpenAI-compatible
 server (Strata). Edit its image, host port and model directory in the
 Environment tab, then press **Start**. It runs as an ordinary service and is
 served directly on the host port you configure.
 
-## 6. Adding services
+## 7. Adding services
 
 - **Store**: packages under `services/` in the Kytkin repository. Adding one is
   a pull request that adds a directory and keeps `docker compose config`
@@ -128,7 +132,7 @@ served directly on the host port you configure.
 See [service-development.md](service-development.md) for the package format and
 [networking.md](networking.md) for network options.
 
-## 7. Uninstall
+## 8. Uninstall
 
 ### Node on the managed machine
 

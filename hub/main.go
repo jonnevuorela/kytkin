@@ -36,6 +36,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "config:", err)
 		os.Exit(2)
 	}
+	cfg.Version = version
 	if *checkConfig {
 		if err := validateHubPaths(cfg); err != nil {
 			fmt.Fprintln(os.Stderr, "config:", err)

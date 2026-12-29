@@ -91,6 +91,7 @@ type Server struct {
 	services     []protocol.ServiceStatus
 	inhibitors   []protocol.Inhibitor
 	mock         *mockNode
+	updater      *updateChecker
 }
 
 func NewServer(cfg config, logger *slog.Logger) (*Server, error) {
@@ -120,6 +121,9 @@ func NewServer(cfg config, logger *slog.Logger) (*Server, error) {
 		s.lastSeen = time.Now()
 		s.services = s.mock.servicesSnapshot()
 		s.addEvent("state", "Mock Node connected")
+	}
+	if cfg.UpdateCheck && !cfg.Mock && cfg.Version != "" && cfg.Version != "dev" {
+		s.updater = newUpdateChecker(cfg)
 	}
 	return s, nil
 }
@@ -181,6 +185,30 @@ func (s *Server) Run(ctx context.Context, addr string) error {
 		errCh <- nil
 	}()
 
+	if s.updater != nil {
+		go func() {
+			checkCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			_ = s.updater.refresh(checkCtx)
+			cancel()
+			interval := s.cfg.UpdateInterval
+			if interval <= 0 {
+				interval = 12 * time.Hour
+			}
+			updateTick := time.NewTicker(interval)
+			defer updateTick.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-updateTick.C:
+					c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+					_ = s.updater.refresh(c)
+					cancel()
+				}
+			}
+		}()
+	}
+
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
 	for {
@@ -220,6 +248,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/events", s.auth(http.HandlerFunc(s.handleEvents)))
 	mux.Handle("GET /api/v1/timeline", s.auth(http.HandlerFunc(s.handleTimeline)))
 	mux.Handle("GET /api/v1/store", s.auth(http.HandlerFunc(s.handleStore)))
+	mux.Handle("GET /api/v1/update", s.auth(http.HandlerFunc(s.handleUpdate)))
 	mux.Handle("POST /api/v1/power", s.auth(http.HandlerFunc(s.handlePower)))
 	mux.Handle("POST /api/v1/services", s.auth(http.HandlerFunc(s.handleCreateService)))
 	mux.Handle("PUT /api/v1/services/{name}", s.auth(http.HandlerFunc(s.handleSaveService)))
@@ -321,6 +350,8 @@ func (s *Server) statusLocked() protocol.Status {
 		RouteHint:    s.cfg.RouteHint,
 		NodeMAC:      s.effectiveMACLocked(),
 		NodeHostname: s.nodeHostname,
+		HubVersion:   s.cfg.Version,
+		NodeVersion:  s.nodeVersion,
 		Inhibitors:   append([]protocol.Inhibitor(nil), s.inhibitors...),
 		Services:     s.servicesWithIconsLocked(),
 	}

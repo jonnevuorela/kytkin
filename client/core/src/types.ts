@@ -59,6 +59,21 @@ export interface Status {
   wake_deadline?: string;
   node_mac?: string;
   node_hostname?: string;
+  hub_version?: string;
+  node_version?: string;
+}
+
+export interface UpdateStatus {
+  hub_version: string;
+  node_version?: string;
+  latest_version?: string;
+  hub_update_available: boolean;
+  node_update_available: boolean;
+  release_url?: string;
+  checked_at?: string;
+  error?: string;
+  hub_update_command?: string;
+  node_update_command?: string;
 }
 
 export interface TimelineEntry {

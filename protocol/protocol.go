@@ -122,6 +122,23 @@ type Status struct {
 	WakeDeadline *time.Time      `json:"wake_deadline,omitempty"`
 	NodeMAC      string          `json:"node_mac,omitempty"`
 	NodeHostname string          `json:"node_hostname,omitempty"`
+	HubVersion   string          `json:"hub_version,omitempty"`
+	NodeVersion  string          `json:"node_version,omitempty"`
+}
+
+// UpdateStatus reports the latest available release and which components can
+// be updated. It is returned by GET /api/v1/update.
+type UpdateStatus struct {
+	HubVersion          string     `json:"hub_version"`
+	NodeVersion         string     `json:"node_version,omitempty"`
+	LatestVersion       string     `json:"latest_version,omitempty"`
+	HubUpdateAvailable  bool       `json:"hub_update_available"`
+	NodeUpdateAvailable bool       `json:"node_update_available"`
+	ReleaseURL          string     `json:"release_url,omitempty"`
+	CheckedAt           *time.Time `json:"checked_at,omitempty"`
+	Error               string     `json:"error,omitempty"`
+	HubUpdateCommand    string     `json:"hub_update_command,omitempty"`
+	NodeUpdateCommand   string     `json:"node_update_command,omitempty"`
 }
 
 // PowerRequest is the body of POST /api/v1/power.

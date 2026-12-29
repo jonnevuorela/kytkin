@@ -12,6 +12,7 @@ import type {
   ServiceStatus,
   Status,
   TimelineEntry,
+  UpdateStatus,
 } from './types';
 import type { PlatformAdapter } from './platform';
 
@@ -126,6 +127,15 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [update, setUpdate] = useState<UpdateStatus | null>(null);
+  const [updateOpen, setUpdateOpen] = useState(false);
+  const [dismissedUpdate, setDismissedUpdate] = useState<string>(() => {
+    try {
+      return localStorage.getItem('kytkin.update.dismissed') ?? '';
+    } catch {
+      return '';
+    }
+  });
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const client = useMemo(() => (cfg ? new ApiClient(cfg) : null), [cfg]);
@@ -161,6 +171,26 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
     });
   }, [client]);
 
+  const copyCommand = async (label: string, text: string) => {
+    try {
+      await adapter.copyText(text);
+      showNotice(`${label} copied`);
+    } catch {
+      setError('Clipboard is unavailable');
+    }
+  };
+
+  const dismissUpdate = () => {
+    if (!update?.latest_version) return;
+    setDismissedUpdate(update.latest_version);
+    setUpdateOpen(false);
+    try {
+      localStorage.setItem('kytkin.update.dismissed', update.latest_version);
+    } catch {
+      // storage can be unavailable
+    }
+  };
+
   const refreshStore = useCallback(async () => {
     if (!client) return;
     try {
@@ -173,6 +203,25 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
   useEffect(() => {
     if (connection === 'online') void refreshStore();
   }, [connection, refreshStore]);
+
+  useEffect(() => {
+    if (!client || connection !== 'online') return;
+    let cancelled = false;
+    const load = () => {
+      client
+        .getUpdate()
+        .then((next) => {
+          if (!cancelled) setUpdate(next);
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const id = setInterval(load, 10 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [client, connection]);
 
   const handleError = (err: unknown) => {
     if (err instanceof ApiError) {
@@ -299,6 +348,7 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
           Kytkin <span className="kt-brand__tag">LAN power &amp; services</span>
         </div>
         <div className="kt-header__right">
+          {status?.hub_version && <span className="kt-version">v{status.hub_version}</span>}
           <span className={`kt-conn kt-conn--${connection}`} title={`Hub: ${cfg.baseUrl}`}>
             <span className="kt-conn__dot" aria-hidden="true" />
             {CONN_LABEL[connection]}
@@ -325,6 +375,69 @@ export function KytkinApp({ adapter, embedded = false, initialConfig = null }: K
           </button>
         ))}
       </nav>
+
+      {update &&
+        update.latest_version &&
+        (update.hub_update_available || update.node_update_available) &&
+        update.latest_version !== dismissedUpdate && (
+          <section className="kt-update" aria-label="Update available">
+            <div className="kt-update__row">
+              <div>
+                <div className="kt-update__title">Kytkin v{update.latest_version} available</div>
+                <div className="kt-update__meta">
+                  Hub v{update.hub_version}
+                  {update.node_version ? ` · Node v${update.node_version}` : ''}
+                </div>
+              </div>
+              <div className="kt-actions">
+                {update.release_url && (
+                  <a className="kt-btn kt-btn--ghost kt-btn--sm" href={update.release_url} target="_blank" rel="noreferrer">
+                    Release notes
+                  </a>
+                )}
+                <button type="button" className="kt-btn kt-btn--sm" onClick={() => setUpdateOpen((v) => !v)}>
+                  {updateOpen ? 'Hide commands' : 'Update commands'}
+                </button>
+                <button type="button" className="kt-btn kt-btn--ghost kt-btn--sm" onClick={dismissUpdate}>
+                  Dismiss
+                </button>
+              </div>
+            </div>
+            {updateOpen && (
+              <div className="kt-update__commands">
+                {update.hub_update_available && update.hub_update_command && (
+                  <div className="kt-update__cmd">
+                    <span className="kt-update__label">Hub</span>
+                    <code className="kt-code">{update.hub_update_command}</code>
+                    <button
+                      type="button"
+                      className="kt-btn kt-btn--sm"
+                      onClick={() => void copyCommand('Hub update command', update.hub_update_command!)}
+                    >
+                      Copy
+                    </button>
+                  </div>
+                )}
+                {update.node_update_available && update.node_update_command && (
+                  <div className="kt-update__cmd">
+                    <span className="kt-update__label">Node</span>
+                    <code className="kt-code">{update.node_update_command}</code>
+                    <button
+                      type="button"
+                      className="kt-btn kt-btn--sm"
+                      onClick={() => void copyCommand('Node update command', update.node_update_command!)}
+                    >
+                      Copy
+                    </button>
+                  </div>
+                )}
+                <p className="kt-copy kt-muted kt-small">
+                  Run each command on the machine it targets. Existing configuration is preserved.
+                </p>
+              </div>
+            )}
+          </section>
+        )}
 
       {connection === 'offline' && (
         <div className="kt-banner kt-banner--offline" role="status">

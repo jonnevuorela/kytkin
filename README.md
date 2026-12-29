@@ -82,6 +82,10 @@ sudo scripts/install-hub.sh --listen-addr 0.0.0.0:8788
   shortcut button.
 - **Desktop shell**: optional Electron client built from `client/desktop`.
 
+## Updates
+
+The Hub checks GitHub releases and shows an update banner in the web panel when a newer version is available. It shows copyable update commands for the Hub and Node and never installs updates automatically. Set `KYTKIN_UPDATE_CHECK=false` in `/etc/kytkin/hub.env` to disable the check.
+
 ## Service packages
 
 Each package is a Docker Compose project with an `x-kytkin` metadata block:

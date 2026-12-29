@@ -21,6 +21,12 @@ type config struct {
 	Heartbeat   time.Duration
 	WakeTimeout time.Duration
 	Mock        bool
+
+	Version        string
+	UpdateCheck    bool
+	UpdateInterval time.Duration
+	UpdateRepo     string
+	UpdateAPIURL   string
 }
 
 var placeholderTokens = []string{
@@ -71,15 +77,18 @@ func loadEnvFile(path string) error {
 
 func loadConfig(mock bool) (config, error) {
 	cfg := config{
-		ListenAddr: env("KYTKIN_LISTEN_ADDR", "127.0.0.1:8788"),
-		Token:      os.Getenv("KYTKIN_TOKEN"),
-		NodeMAC:    strings.TrimSpace(os.Getenv("KYTKIN_NODE_MAC")),
-		WolTarget:  env("KYTKIN_WOL_TARGET", "255.255.255.255:9"),
-		WebDir:     os.Getenv("KYTKIN_WEB_DIR"),
-		CatalogDir: env("KYTKIN_CATALOG_DIR", "/usr/local/share/kytkin/catalog"),
-		StateDir:   env("KYTKIN_STATE_DIR", "/var/lib/kytkin"),
-		RouteHint:  os.Getenv("KYTKIN_ROUTE_HINT"),
-		Mock:       mock,
+		ListenAddr:   env("KYTKIN_LISTEN_ADDR", "127.0.0.1:8788"),
+		Token:        os.Getenv("KYTKIN_TOKEN"),
+		NodeMAC:      strings.TrimSpace(os.Getenv("KYTKIN_NODE_MAC")),
+		WolTarget:    env("KYTKIN_WOL_TARGET", "255.255.255.255:9"),
+		WebDir:       os.Getenv("KYTKIN_WEB_DIR"),
+		CatalogDir:   env("KYTKIN_CATALOG_DIR", "/usr/local/share/kytkin/catalog"),
+		StateDir:     env("KYTKIN_STATE_DIR", "/var/lib/kytkin"),
+		RouteHint:    os.Getenv("KYTKIN_ROUTE_HINT"),
+		Mock:         mock,
+		UpdateCheck:  envBool("KYTKIN_UPDATE_CHECK", true),
+		UpdateRepo:   env("KYTKIN_UPDATE_REPO", "jonnevuorela/kytkin"),
+		UpdateAPIURL: strings.TrimSpace(os.Getenv("KYTKIN_UPDATE_API_URL")),
 	}
 	if isPlaceholderToken(cfg.Token) {
 		return cfg, fmt.Errorf("KYTKIN_TOKEN is missing or still a placeholder; run install-hub.sh or set a random token")
@@ -105,7 +114,22 @@ func loadConfig(mock bool) (config, error) {
 	if cfg.WakeTimeout, err = envDuration("KYTKIN_WAKE_TIMEOUT", 2*time.Minute); err != nil {
 		return cfg, err
 	}
+	if cfg.UpdateInterval, err = envDuration("KYTKIN_UPDATE_CHECK_INTERVAL", 12*time.Hour); err != nil {
+		return cfg, err
+	}
 	return cfg, nil
+}
+
+func envBool(key string, fallback bool) bool {
+	raw := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	switch raw {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	default:
+		return fallback
+	}
 }
 
 func validateWOLTarget(target string) error {
