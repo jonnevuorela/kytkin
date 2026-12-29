@@ -19,6 +19,30 @@ fi
 install -m 0644 "$FILES/sway-steam.conf" /etc/wolf/sway-steam.conf
 install -m 0755 "$FILES/kytkin-sway-watch.py" /etc/wolf/kytkin-sway-watch.py
 
+EPIC_DIR=/etc/wolf/epic
+EPIC_APPIMAGE="$EPIC_DIR/EpicGamesLauncher-x86_64.AppImage"
+EPIC_URL="${EPIC_APPIMAGE_URL:-https://launcher-public-service-prod06.ol.epicgames.com/launcher/api/installer/download/EpicGamesLauncher-x86_64.AppImage}"
+install -d -m 0755 "$EPIC_DIR"
+install -m 0755 "$FILES/epic-startup.sh" "$EPIC_DIR/startup-app.sh"
+if [ ! -s "$EPIC_APPIMAGE" ] || [ "$(wc -c < "$EPIC_APPIMAGE" 2>/dev/null || echo 0)" -lt 1048576 ]; then
+  echo "Downloading Epic Games Launcher AppImage..."
+  tmp="$EPIC_APPIMAGE.part"
+  rm -f "$tmp"
+  fetched=0
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --retry 2 -o "$tmp" "$EPIC_URL" && fetched=1 || true
+  elif command -v wget >/dev/null 2>&1; then
+    wget -qO "$tmp" "$EPIC_URL" && fetched=1 || true
+  fi
+  if [ "$fetched" -eq 1 ] && [ "$(wc -c < "$tmp" 2>/dev/null || echo 0)" -ge 1048576 ]; then
+    chmod 0755 "$tmp"
+    mv -f "$tmp" "$EPIC_APPIMAGE"
+  else
+    rm -f "$tmp"
+    echo "warning: could not download Epic Games Launcher AppImage; Epic app is unavailable" >&2
+  fi
+fi
+
 if command -v python3 >/dev/null 2>&1; then
   python3 "$HERE/configure.py" "$SERVICE_DIR/.env"
 else

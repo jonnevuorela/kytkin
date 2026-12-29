@@ -3,7 +3,7 @@ x-kytkin:
   title: Stream
   description: Moonlight game streaming with Wolf and host game libraries
   icon: icon.svg
-  version: 0.1.1
+  version: 0.1.2
   inhibit: activity
   inhibitCheck: host/activity
   inputs:
@@ -22,6 +22,14 @@ x-kytkin:
       label: Container hostname prefix
       default: kytkin
       description: Steam gets <prefix>-steam as its stable hostname
+    - key: EPIC_IMAGE
+      label: Epic launcher runtime image
+      default: ghcr.io/games-on-whales/steam:fedora
+      description: Container image used to run the official Epic Games Launcher AppImage
+    - key: EPIC_APPIMAGE_URL
+      label: Epic Games Launcher AppImage URL
+      default: https://launcher-public-service-prod06.ol.epicgames.com/launcher/api/installer/download/EpicGamesLauncher-x86_64.AppImage
+      description: Official Epic Games Launcher AppImage downloaded by the host hook
   requires:
     - device:/dev/dri
     - device:/dev/uinput

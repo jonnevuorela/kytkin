@@ -96,13 +96,16 @@ and check the Environment values:
 | `WOLF_IMAGE_TAG` | Wolf image tag, e.g. `stable` |
 | `KYTKIN_WOLF_HOSTNAME_PREFIX` | Container hostname prefix, default `kytkin` |
 | `LUTRIS_IMAGE`, `HEROIC_IMAGE` | Launcher container images used when those launchers exist |
+| `EPIC_IMAGE` | Runtime image for the Epic Games Launcher AppImage, default `ghcr.io/games-on-whales/steam:fedora` |
+| `EPIC_APPIMAGE_URL` | Official Epic Games Launcher AppImage URL downloaded by the host hook |
 
 Press **Start**. The Node runs `services/stream/host/install`, which installs
-udev rules, the Sway config and a Wolf app entry for each host launcher it
-finds (Steam, Lutris and Heroic). Each app gets a stable hostname such as
+udev rules, the Sway config, downloads the official Epic Games Launcher AppImage
+to `/etc/wolf/epic` and writes a Wolf app entry for each host launcher it finds
+(Steam, Lutris, Heroic and Epic Games). Each app gets a stable hostname such as
 `kytkin-steam`, so Steam Link keeps its pairing between sessions. Host game
-libraries and Proton runtimes are mounted into the session. The desktop may
-stay running while streaming.
+libraries, `~/Games` and Proton runtimes are mounted into the session. The
+desktop may stay running while streaming.
 
 Pair Moonlight once in desktop mode:
 

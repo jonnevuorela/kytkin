@@ -23,6 +23,11 @@ except ImportError:  # pragma: no cover
 
 CONFIG = Path(os.environ.get("KYTKIN_WOLF_CONFIG", "/etc/wolf/cfg/config.toml"))
 DEFAULT_TEMPLATE = Path(__file__).resolve().parent / "files" / "wolf-config-default.v7.toml"
+EPIC_DIR = Path(os.environ.get("KYTKIN_WOLF_EPIC_DIR", "/etc/wolf/epic"))
+EPIC_APPIMAGE = EPIC_DIR / "EpicGamesLauncher-x86_64.AppImage"
+EPIC_STARTUP = EPIC_DIR / "startup-app.sh"
+STEAM_HOME = Path(os.environ.get("KYTKIN_WOLF_STEAM_HOME", "/etc/wolf/steam-home"))
+DEFAULT_EPIC_IMAGE = "ghcr.io/games-on-whales/steam:fedora"
 BEGIN = "# kytkin-apps-begin (managed by Kytkin stream service)"
 END = "# kytkin-apps-end"
 GSTREAMER_MARKER = "######################\n# Gstreamer:"
@@ -80,6 +85,31 @@ def add_mount(mounts: list[str], source: str, target: str, mode: str = "rw") -> 
     entry = f"{source}:{target}:{mode}"
     if entry not in mounts:
         mounts.append(entry)
+
+
+def ensure_host_dir(path: Path, uid: int, gid: int) -> Path:
+    path.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chown(path, uid, gid)
+    except OSError:
+        pass
+    return path
+
+
+def host_uid_gid(home: Path) -> tuple[int, int]:
+    try:
+        st = home.stat()
+        return st.st_uid, st.st_gid
+    except OSError:
+        return 1000, 1000
+
+
+def add_games_mounts(mounts: list[str], home: Path) -> None:
+    games = ensure_host_dir(home / "Games", *host_uid_gid(home))
+    add_mount(mounts, games, "/home/retro/Games")
+    host_path = str(games)
+    if host_path != "/home/retro/Games":
+        add_mount(mounts, games, host_path)
 
 
 def base_json(hostname: str, cap_add: list[str], nofile: int = 10240) -> str:
@@ -199,7 +229,12 @@ def steam_app(env: dict[str, str], home: Path, prefix: str, env_file: str | None
     if should_update_env and env_file:
         update_env_file(env_file, "WOLF_STEAM_LIBRARY", str(root))
         env["WOLF_STEAM_LIBRARY"] = str(root)
+    uid, gid = host_uid_gid(home)
+    steam_home = ensure_host_dir(STEAM_HOME, uid, gid)
     mounts: list[str] = []
+    # The image wrapper extracts Steam runtime files into ~/.local/share/Steam.
+    # Mount a writable host directory there first so child mounts keep working.
+    add_mount(mounts, steam_home, "/home/retro/.local/share/Steam")
     add_mount(mounts, root / "steamapps", "/home/retro/.local/share/Steam/steamapps")
     for sub in ("config", "userdata"):
         p = root / sub
@@ -219,7 +254,7 @@ def steam_app(env: dict[str, str], home: Path, prefix: str, env_file: str | None
     for library in libraries:
         if library.is_dir():
             add_mount(mounts, library, str(library))
-    add_mount(mounts, "/dev/input", "/dev/input")
+    add_games_mounts(mounts, home)
     hostname = sanitize_hostname(f"{prefix}-steam")
     env_list = [
         "PROTON_LOG=1",
@@ -254,7 +289,6 @@ def lutris_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
         (home / ".cache/lutris", "/home/retro/.cache/lutris", True),
         (home / ".local/share/umu", "/home/retro/.local/share/umu", True),
         (home / ".local/share/Steam", str(home / ".local/share/Steam"), False),
-        (home / "Games", str(home / "Games"), False),
     ]
     for src, dst, require_dir in mapping:
         if require_dir and not src.is_dir():
@@ -262,6 +296,7 @@ def lutris_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
         if not require_dir and not src.exists():
             continue
         add_mount(mounts, src, dst)
+    add_games_mounts(mounts, home)
     hostname = sanitize_hostname(f"{prefix}-lutris")
     image = env.get("LUTRIS_IMAGE", "").strip() or "ghcr.io/games-on-whales/lutris:fedora"
     return {
@@ -290,7 +325,6 @@ def heroic_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
     mounts: list[str] = []
     mapping = [
         (home / ".config/heroic", "/home/retro/.config/heroic", True),
-        (home / "Games", str(home / "Games"), False),
     ]
     for src, dst, require_dir in mapping:
         if require_dir and not src.is_dir():
@@ -298,6 +332,7 @@ def heroic_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
         if not require_dir and not src.exists():
             continue
         add_mount(mounts, src, dst)
+    add_games_mounts(mounts, home)
     hostname = sanitize_hostname(f"{prefix}-heroic")
     image = env.get("HEROIC_IMAGE", "").strip() or "ghcr.io/games-on-whales/heroic-games-launcher:edge"
     return {
@@ -311,6 +346,52 @@ def heroic_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
         "env": [
             "RUN_SWAY=true",
             "GOW_REQUIRED_DEVICES=/dev/input/* /dev/dri/* /dev/nvidia*",
+        ],
+        "base": base_json(
+            hostname,
+            ["SYS_ADMIN", "SYS_NICE", "SYS_PTRACE", "NET_RAW", "MKNOD", "NET_ADMIN"],
+            nofile=524288,
+        ),
+    }
+
+
+def epic_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
+    if not EPIC_APPIMAGE.is_file() or EPIC_APPIMAGE.stat().st_size < 1024 * 1024:
+        return None
+    if not EPIC_STARTUP.is_file():
+        return None
+    mounts: list[str] = []
+    add_mount(mounts, EPIC_APPIMAGE, "/opt/epic/EpicGamesLauncher-x86_64.AppImage", "ro")
+    add_mount(mounts, EPIC_STARTUP, "/opt/gow/startup-app.sh", "ro")
+    uid, gid = host_uid_gid(home)
+    # Provide writable parent dirs for .config and .cache so Docker does not
+    # create root-owned parents that block Sway or the launcher.
+    add_mount(mounts, ensure_host_dir(EPIC_DIR / "home-config", uid, gid), "/home/retro/.config")
+    add_mount(mounts, ensure_host_dir(EPIC_DIR / "home-cache", uid, gid), "/home/retro/.cache")
+    mapping = [
+        (home / ".local/share/com.epicgames.eglv2", "/home/retro/.local/share/com.epicgames.eglv2"),
+        (home / ".config/com.epicgames.eglv2", "/home/retro/.config/com.epicgames.eglv2"),
+        (home / ".cache/com.epicgames.eglv2", "/home/retro/.cache/com.epicgames.eglv2"),
+    ]
+    for src, dst in mapping:
+        add_mount(mounts, ensure_host_dir(src, uid, gid), dst)
+    legacy = home / ".local/share/Epic"
+    if legacy.exists():
+        add_mount(mounts, legacy, "/home/retro/.local/share/Epic")
+    add_games_mounts(mounts, home)
+    hostname = sanitize_hostname(f"{prefix}-epic")
+    image = env.get("EPIC_IMAGE", "").strip() or DEFAULT_EPIC_IMAGE
+    return {
+        "name": "WolfEpic",
+        "title": "Epic Games",
+        "image": image,
+        "hostname": hostname,
+        "mounts": mounts,
+        "devices": [],
+        "env": [
+            "RUN_SWAY=true",
+            "APPIMAGE_EXTRACT_AND_RUN=1",
+            "GOW_REQUIRED_DEVICES=/dev/uinput /dev/input/* /dev/dri/* /dev/nvidia*",
         ],
         "base": base_json(
             hostname,
@@ -342,6 +423,34 @@ def default_config(block: str) -> str:
     )
 
 
+def strip_managed_apps(text: str) -> str:
+    managed_names = ("WolfSteam", "WolfLutris", "WolfHeroic", "WolfEpic")
+    lines = text.splitlines(keepends=True)
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        if re.match(r"^[ \t]*\[\[profiles\.apps\]\][ \t]*$", lines[i]):
+            j = i + 1
+            while j < len(lines):
+                line = lines[j]
+                if re.match(r"^[ \t]*\[\[profiles\.apps\]\][ \t]*$", line):
+                    break
+                stripped = line.lstrip()
+                if stripped.startswith("[") and not stripped.startswith("[profiles.apps."):
+                    break
+                if line.startswith("# "):
+                    break
+                j += 1
+            block_text = "".join(lines[i:j])
+            if not any(re.search(rf"name\s*=\s*['\"]{name}['\"]", block_text) for name in managed_names):
+                out.extend(lines[i:j])
+            i = j
+            continue
+        out.append(lines[i])
+        i += 1
+    return "".join(out)
+
+
 def update_config(block: str) -> None:
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     if not CONFIG.exists():
@@ -350,22 +459,22 @@ def update_config(block: str) -> None:
         text = CONFIG.read_text(encoding="utf-8")
         # Remove a legacy single-app block from older Kytkin installs.
         text = re.sub(r"\s*# kytkin-steam-begin.*?# kytkin-steam-end", "", text, flags=re.S)
+        # Remove all managed sections and stray Kytkin app blocks left by older versions.
         pattern = re.compile(r"^[ \t]*" + re.escape(BEGIN) + r".*?^[ \t]*" + re.escape(END) + r"[^\n]*\n?", re.S | re.M)
-        if pattern.search(text):
-            text = pattern.sub(lambda _m: f"{BEGIN}\n{block}{END}\n", text, count=1)
+        text = pattern.sub("", text)
+        text = strip_managed_apps(text)
+        lines = text.splitlines(keepends=True)
+        insert_at = None
+        for i, line in enumerate(lines):
+            if line.strip() in ("id = 'moonlight-profile-id'", 'id = "moonlight-profile-id"'):
+                insert_at = i + 1
+                break
+        section = f"\n{BEGIN}\n{block}{END}\n"
+        if insert_at is None:
+            text = text.rstrip("\n") + "\n\n[[profiles]]\nid = 'moonlight-profile-id'\n" + section
         else:
-            lines = text.splitlines(keepends=True)
-            insert_at = None
-            for i, line in enumerate(lines):
-                if line.strip() in ("id = 'moonlight-profile-id'", 'id = "moonlight-profile-id"'):
-                    insert_at = i + 1
-                    break
-            section = f"\n{BEGIN}\n{block}{END}\n"
-            if insert_at is None:
-                text = text.rstrip("\n") + "\n\n[[profiles]]\nid = 'moonlight-profile-id'\n" + section
-            else:
-                lines.insert(insert_at, section)
-                text = "".join(lines)
+            lines.insert(insert_at, section)
+            text = "".join(lines)
     if "[gstreamer]" not in text and "[[gstreamer." not in text:
         text = text.rstrip("\n") + "\n\n" + default_gstreamer_section()
     if tomllib is not None:
@@ -393,7 +502,7 @@ def main() -> int:
     steam = steam_app(env, home, prefix, env_file)
     if steam:
         apps.append(steam)
-    for builder in (lutris_app, heroic_app):
+    for builder in (lutris_app, heroic_app, epic_app):
         app = builder(env, home, prefix)
         if app:
             apps.append(app)
