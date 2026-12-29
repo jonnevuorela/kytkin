@@ -1,5 +1,6 @@
 import asyncio
 import glob
+import hashlib
 import json
 import os
 import pwd
@@ -9,6 +10,7 @@ import struct
 import subprocess
 import urllib.error
 import urllib.request
+import zipfile
 from typing import Any
 
 import decky
@@ -157,6 +159,32 @@ def _find_update() -> dict[str, Any]:
     }
 
 
+def _validate_plugin_zip(path: str) -> str:
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = archive.namelist()
+            if not names:
+                return "update ZIP is empty"
+            for name in names:
+                if name.startswith("/") or ".." in name.split("/"):
+                    return "update ZIP contains unsafe paths"
+            manifests = [name for name in names if name.endswith("/plugin.json") and name.count("/") == 1]
+            if len(manifests) != 1:
+                return "update ZIP must contain one top-level plugin folder"
+            try:
+                meta = json.loads(archive.read(manifests[0]).decode("utf-8"))
+            except (ValueError, UnicodeDecodeError) as err:
+                return f"invalid plugin.json in update ZIP: {err}"
+            if not isinstance(meta, dict) or meta.get("name") != "Kytkin":
+                return "update ZIP is not a Kytkin plugin"
+            bad = archive.testzip()
+            if bad is not None:
+                return f"update ZIP is corrupted at {bad}"
+    except (OSError, zipfile.BadZipFile) as err:
+        return f"invalid update ZIP: {err}"
+    return ""
+
+
 def _download_update(url: str, filename: str) -> dict[str, Any]:
     repo = _update_repo()
     if not isinstance(url, str) or not url.startswith(f"https://github.com/{repo}/releases/download/"):
@@ -167,6 +195,7 @@ def _download_update(url: str, filename: str) -> dict[str, Any]:
     download_dir = os.environ.get("KYTKIN_DOWNLOAD_DIR", "").strip()
     if not download_dir:
         download_dir = "/home/deck/Downloads" if os.path.isdir("/home/deck/Downloads") else os.path.expanduser("~/Downloads")
+    tmp = ""
     try:
         os.makedirs(download_dir, exist_ok=True)
         target = os.path.join(download_dir, safe_name)
@@ -178,10 +207,26 @@ def _download_update(url: str, filename: str) -> dict[str, Any]:
                 if not chunk:
                     break
                 fh.write(chunk)
+        problem = _validate_plugin_zip(tmp)
+        if problem:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            return {"ok": False, "error": problem}
+        digest = hashlib.sha256()
+        with open(tmp, "rb") as fh:
+            for chunk in iter(lambda: fh.read(64 * 1024), b""):
+                digest.update(chunk)
         os.chmod(tmp, 0o644)
         os.replace(tmp, target)
-        return {"ok": True, "path": target, "name": safe_name}
+        return {"ok": True, "path": target, "name": safe_name, "sha256": digest.hexdigest()}
     except Exception as err:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
         return {"ok": False, "error": str(err)}
 
 

@@ -35,7 +35,18 @@ interface DownloadResult {
   ok: boolean;
   path?: string;
   name?: string;
+  sha256?: string;
   error?: string;
+}
+
+interface DeckyBackendCall {
+  call?: (route: string, ...args: unknown[]) => Promise<unknown>;
+}
+
+declare global {
+  interface Window {
+    DeckyBackend?: DeckyBackendCall;
+  }
 }
 
 const proxyCall = callable<[string, string, string, string, string], ProxyResult>('proxy');
@@ -43,6 +54,14 @@ const launchMoonlight = callable<[], MoonlightResult>('launch_moonlight');
 const checkUpdate = callable<[], UpdateResult>('check_update');
 const downloadUpdate = callable<[string, string], DownloadResult>('download_update');
 const openUpdatePage = callable<[string], MoonlightResult>('open_update_page');
+
+async function installPluginViaLoader(artifact: string, version: string, hash: string): Promise<void> {
+  const backend = window.DeckyBackend;
+  if (!backend || typeof backend.call !== 'function') {
+    throw new Error('Decky Loader install API is unavailable');
+  }
+  await backend.call('utilities/install_plugin', artifact, 'Kytkin', version, hash, 2);
+}
 
 function loadConfig(): ClientConfig | null {
   try {
@@ -536,22 +555,20 @@ function Content() {
     });
   };
 
-  const downloadUpdateAsset = async (url: string, filename: string) => {
+  const installUpdateAsset = async (url: string, filename: string, version: string) => {
+    if (updateBusy) return;
     setUpdateBusy(true);
     setError(null);
+    setUpdateText(`Downloading v${version} ZIP…`);
     try {
       const result = await downloadUpdate(url, filename);
-      if (!result.ok) throw new Error(result.error ?? 'Download failed');
-      showModal(
-        <ConfirmModal
-          strTitle="Update downloaded"
-          strDescription={`Install ${result.name ?? filename} from ~/Downloads using Decky Loader → Developer → Install from ZIP.`}
-          strOKButtonText="OK"
-          onOK={() => undefined}
-        />,
-      );
+      if (!result.ok || !result.path) throw new Error(result.error ?? 'Download failed');
+      setUpdateText(`Waiting for Decky Loader confirmation for v${version}…`);
+      await installPluginViaLoader(`file://${result.path}`, version, result.sha256 ?? '');
+      setUpdateText(`Confirm the Decky Loader prompt to install v${version}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Download failed');
+      setUpdateText('Update failed');
+      setError(err instanceof Error ? err.message : 'Update failed');
     } finally {
       setUpdateBusy(false);
     }
@@ -576,13 +593,13 @@ function Content() {
             strTitle={`Update v${latest} available`}
             strDescription={`Installed v${current}. ${
               assetUrl
-                ? `Download ${assetName} to ~/Downloads and install it from Decky Loader → Developer → Install from ZIP.`
+                ? `Download and install v${latest}? Decky Loader will ask you to confirm the install.`
                 : 'Open the GitHub release page to download the latest ZIP.'
             }`}
-            strOKButtonText={assetUrl ? 'Download ZIP' : 'Open release'}
+            strOKButtonText={assetUrl ? 'Install update' : 'Open release'}
             strCancelButtonText="Later"
             onOK={() => {
-              if (assetUrl) void downloadUpdateAsset(assetUrl, assetName);
+              if (assetUrl) void installUpdateAsset(assetUrl, assetName, latest);
               else if (result.html_url) void openUpdatePage(result.html_url);
             }}
           />,

@@ -45,6 +45,7 @@ curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/insta
           The Hub checks GitHub releases periodically and the web panel shows a banner when a newer version exists.
           The banner lists whether the Hub, the Node or both need an update and provides copyable update commands.
           Updates are never installed automatically. Set <code>KYTKIN_UPDATE_CHECK=false</code> to disable checks.
+          The Decky plugin checks for its own updates, downloads the release ZIP and opens the Decky Loader install prompt.
         </p>
       </section>
 
@@ -55,6 +56,7 @@ curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/insta
           it as a PWA. The optional Decky plugin adds power controls, service start/stop/restart and a
           Moonlight shortcut button to Steam Deck Game Mode. Install it from the
           <code>kytkin-decky-v&lt;version&gt;.zip</code> release asset using Decky Loader.
+          Future plugin updates can be installed from the plugin's update row.
         </p>
       </section>
 

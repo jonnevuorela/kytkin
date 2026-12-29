@@ -22,8 +22,10 @@ except ImportError:  # pragma: no cover
     tomllib = None
 
 CONFIG = Path(os.environ.get("KYTKIN_WOLF_CONFIG", "/etc/wolf/cfg/config.toml"))
+DEFAULT_TEMPLATE = Path(__file__).resolve().parent / "files" / "wolf-config-default.v7.toml"
 BEGIN = "# kytkin-apps-begin (managed by Kytkin stream service)"
 END = "# kytkin-apps-end"
+GSTREAMER_MARKER = "######################\n# Gstreamer:"
 
 
 def read_env(path: str | None) -> dict[str, str]:
@@ -318,6 +320,14 @@ def heroic_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
     }
 
 
+def default_gstreamer_section() -> str:
+    template = DEFAULT_TEMPLATE.read_text(encoding="utf-8")
+    marker = template.find(GSTREAMER_MARKER)
+    if marker == -1:
+        raise RuntimeError(f"Wolf config template has no Gstreamer section: {DEFAULT_TEMPLATE}")
+    return template[marker:].rstrip("\n") + "\n"
+
+
 def default_config(block: str) -> str:
     return (
         "# Managed by Kytkin stream service.\n"
@@ -327,7 +337,8 @@ def default_config(block: str) -> str:
         "paired_clients = []\n\n"
         "[[profiles]]\n"
         "id = 'moonlight-profile-id'\n\n"
-        f"{BEGIN}\n{block}{END}\n"
+        f"{BEGIN}\n{block}{END}\n\n"
+        f"{default_gstreamer_section()}"
     )
 
 
@@ -355,6 +366,8 @@ def update_config(block: str) -> None:
             else:
                 lines.insert(insert_at, section)
                 text = "".join(lines)
+    if "[gstreamer]" not in text and "[[gstreamer." not in text:
+        text = text.rstrip("\n") + "\n\n" + default_gstreamer_section()
     if tomllib is not None:
         try:
             parsed = tomllib.loads(text)
@@ -363,6 +376,9 @@ def update_config(block: str) -> None:
         profile = next((p for p in parsed.get("profiles", []) if p.get("id") == "moonlight-profile-id"), None)
         if not profile or not profile.get("apps"):
             sys.exit("generated Wolf config has no apps in moonlight-profile-id")
+        video = parsed.get("gstreamer", {}).get("video", {})
+        if not video.get("h264_encoders"):
+            sys.exit("generated Wolf config has no H.264 encoders")
     tmp = CONFIG.with_suffix(".toml.tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, CONFIG)

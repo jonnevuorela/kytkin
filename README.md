@@ -80,13 +80,15 @@ sudo scripts/install-hub.sh --listen-addr 0.0.0.0:8788
   browser, or install it as a PWA.
 - **Decky plugin**: optional client for Steam Deck Game Mode. Download
   `kytkin-decky-v<version>.zip` from the release and install it with Decky
-  Loader. It provides power controls, service start/stop/restart and a Moonlight
-  shortcut button.
+  Loader. It provides power controls, service start/stop/restart, a Moonlight
+  shortcut button, stream addresses and an in-plugin updater.
 - **Desktop shell**: optional Electron client built from `client/desktop`.
 
 ## Updates
 
 The Hub checks GitHub releases and shows an update banner in the web panel when a newer version is available. It shows copyable update commands for the Hub and Node and never installs updates automatically. Set `KYTKIN_UPDATE_CHECK=false` in `/etc/kytkin/hub.env` to disable the check.
+
+The Decky plugin checks GitHub releases itself, downloads the matching ZIP and opens the Decky Loader install prompt to update the plugin in place.
 
 ## Service packages
 
