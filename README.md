@@ -3,32 +3,55 @@
 **LAN power and services, one switch.**
 
 Kytkin is a lightweight control plane for a Linux machine on your local network.
-The **Hub** provides a web panel and API. The **Node** runs on the managed
-machine, handles Wake-on-LAN, suspend, reboot and shutdown, and manages Docker
-Compose services.
+The **Hub** provides the web API and dashboard. The **Node** runs on the managed
+machine and handles Wake-on-LAN, suspend, reboot, shutdown and Docker Compose
+services.
 
-There are no special stream or LLM modes. Wolf, Strata and anything else are
-ordinary service packages. Kytkin adds a Store entry, a visual Compose editor,
-health monitoring, host setup hooks and sleep inhibition around them.
+Services such as Stream (Wolf) and LLM (Strata) are installed as service
+packages. Each package ships its own Compose definition, metadata and optional
+host hooks. Kytkin adds the Store, the visual Compose editor, health monitoring
+and sleep inhibition around those packages.
 
-Kytkin does not require Kubernetes or Tailscale. Tailscale, WireGuard and plain
-LAN networking all work. See [docs/networking.md](docs/networking.md).
+Kytkin runs on ordinary IP networking. Use a LAN, WireGuard, Tailscale or
+another private network. See [docs/networking.md](docs/networking.md).
 
 ## Install
 
-Installers are downloaded from the latest GitHub release. They verify the
-release checksums, check dependencies first and roll back on failure.
+Installers are downloaded from the latest GitHub release. They verify release
+checksums, check dependencies first and roll back on failure.
 
-Hub on a server:
+### Hub
+
+Run one of these on the server.
+
+Tailscale address:
 
 ```sh
 curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-hub.sh \
   | sudo bash -s -- --listen-addr "$(tailscale ip -4):8788"
 ```
 
-The Hub installer generates a random token, prints the URL and token, and
-prints a ready Node install command. Copy that command to the Node machine.
-The general form is:
+LAN, all interfaces:
+
+```sh
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-hub.sh \
+  | sudo bash -s -- --listen-addr 0.0.0.0:8788
+```
+
+Localhost only, behind a reverse proxy or Tailscale Serve:
+
+```sh
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-hub.sh \
+  | sudo bash -s -- --listen-addr 127.0.0.1:8788
+```
+
+The Hub installer generates a random token, prints the Hub URL and token, and
+prints a ready Node install command. Copy that command to the Node machine. The
+general form is:
+
+### Node
+
+Run on the managed machine:
 
 ```sh
 curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-node.sh \
@@ -37,8 +60,8 @@ curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/insta
 
 Placeholder values in angle brackets are rejected. The Node installer validates
 systemd and Docker, prints the detected Node MAC and starts the service. The
-Hub learns the MAC automatically on check-in, or you can set
-`KYTKIN_NODE_MAC` in `/etc/kytkin/hub.env` with `sudoedit`.
+Hub learns the MAC automatically on check-in, or you can set `KYTKIN_NODE_MAC`
+in `/etc/kytkin/hub.env` with `sudoedit`.
 
 To install a pinned release, add `--version v0.2.0` or download the script from
 `releases/download/v0.2.0/install-hub.sh`.
@@ -49,19 +72,15 @@ On a checkout, the same scripts install local build output:
 sudo scripts/install-hub.sh --listen-addr 0.0.0.0:8788
 ```
 
-## Uninstall
+## Clients
 
-```sh
-curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/uninstall-node.sh \
-  | sudo bash
-curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/uninstall-hub.sh \
-  | sudo bash
-```
-
-The Node script stops installed Compose projects and removes the Node unit,
-binary, catalog, config, state, udev rules and `/etc/wolf`. The Hub script
-removes the Hub unit, binary, web panel, catalog, config, state and service
-user.
+- **Web panel**: hosted by the Hub at the Hub URL. Open it in a desktop or mobile
+  browser, or install it as a PWA.
+- **Decky plugin**: optional client for Steam Deck Game Mode. Download
+  `kytkin-decky-v<version>.zip` from the release and install it with Decky
+  Loader. It provides power controls, service start/stop/restart and a Moonlight
+  shortcut button.
+- **Desktop shell**: optional Electron client built from `client/desktop`.
 
 ## Service packages
 
@@ -80,10 +99,32 @@ services:
 ```
 
 `Stream` and `LLM` are shipped as service packages and start disabled. Custom
-services can be created with the visual editor and Store packages are
-installed from the `services/` catalog. Host-specific work belongs in optional
+services can be created with the visual editor and Store packages are installed
+from the `services/` catalog. Host-specific work belongs in optional
 `host/install`, `host/uninstall` and `host/activity` scripts inside the package.
 See [docs/service-development.md](docs/service-development.md).
+
+## Uninstall
+
+### Node on the managed machine
+
+```sh
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/uninstall-node.sh \
+  | sudo bash
+```
+
+The Node script stops installed Compose projects and removes the Node unit,
+binary, catalog, config, state, udev rules and `/etc/wolf`.
+
+### Hub on the server
+
+```sh
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/uninstall-hub.sh \
+  | sudo bash
+```
+
+The Hub script removes the Hub unit, binary, web panel, catalog, config, state
+and service user.
 
 ## Components
 

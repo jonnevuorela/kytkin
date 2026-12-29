@@ -1,8 +1,8 @@
 # Getting started
 
-Kytkin has two parts: the **Hub** runs on a server and serves the panel, and
-one **Node** runs on the machine you want to control. The Node opens an
-outbound connection to the Hub, so it needs no inbound firewall ports.
+Kytkin has two parts. The **Hub** runs on a server and serves the panel and API.
+The **Node** runs on the machine you want to control and connects outbound to
+the Hub, so it needs no inbound firewall ports.
 
 Installers come from the latest GitHub release. They download and verify
 release assets, check dependencies first and roll back on failure. Build and
@@ -10,19 +10,33 @@ development instructions are in [building.md](building.md).
 
 ## 1. Install the Hub
 
-Run on the server:
+Run one of these on the server.
+
+Tailscale address:
 
 ```sh
 curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-hub.sh \
   | sudo bash -s -- --listen-addr "$(tailscale ip -4):8788"
 ```
 
+LAN, all interfaces:
+
+```sh
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-hub.sh \
+  | sudo bash -s -- --listen-addr 0.0.0.0:8788
+```
+
+Localhost only, behind a reverse proxy or Tailscale Serve:
+
+```sh
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-hub.sh \
+  | sudo bash -s -- --listen-addr 127.0.0.1:8788
+```
+
 The installer generates a random token, writes `/etc/kytkin/hub.env`, enables
 and starts `kytkin-hub`, and prints the token and Hub URL. It also prints a
-ready Node install command. The default listen address is `127.0.0.1:8788`.
-Choose a LAN address such as `0.0.0.0:8788` or a Tailscale address if other
-machines connect directly. Use `sudoedit /etc/kytkin/hub.env` for manual edits.
-Use `--version v0.2.0` to install a pinned release.
+ready Node install command. Use `sudoedit /etc/kytkin/hub.env` for manual edits.
+Add `--version v0.2.0` to install a pinned release.
 
 ## 2. Install the Node
 
@@ -35,11 +49,11 @@ curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/insta
 ```
 
 Copy the real URL and token from the Hub installer output. Values containing
-`<...>` placeholders are rejected before any changes are made. It validates
-systemd, Docker and the Compose plugin, rolls back on failure, prints the
-detected Node interface and MAC, and enables/starts the service. Give the MAC
-to the Hub by setting `KYTKIN_NODE_MAC` with `sudoedit /etc/kytkin/hub.env`, or
-let the Hub learn it automatically from the Node's first check-in.
+`<...>` placeholders are rejected before any changes are made. The installer
+validates systemd, Docker and the Compose plugin, rolls back on failure, prints
+the detected Node interface and MAC, and enables/starts the service. Give the
+MAC to the Hub by setting `KYTKIN_NODE_MAC` with `sudoedit /etc/kytkin/hub.env`,
+or let the Hub learn it automatically from the Node's first check-in.
 
 The Node stores installed services under `/etc/kytkin/services/` and state
 under `/var/lib/kytkin/`. On first start it copies the shipped `stream` and
@@ -50,7 +64,14 @@ reboot and shutdown when an active desktop session is present, and falls back
 to `systemctl`. `KYTKIN_SUSPEND_CMD`, `KYTKIN_REBOOT_CMD` and
 `KYTKIN_POWEROFF_CMD` override the defaults.
 
-## 3. Open the panel
+## 3. Clients
+
+- **Web panel**: served by the Hub at the Hub URL. Open it in a desktop or
+  mobile browser, or install it as a PWA.
+- **Decky plugin**: optional client for Steam Deck Game Mode. Download
+  `kytkin-decky-v<version>.zip` from the release and install it with Decky
+  Loader. It provides power controls, service start/stop/restart and a Moonlight
+  shortcut button.
 
 Open the Hub URL in a browser and enter the access token. The **Overview** tab
 shows power state, Wake/Sleep/Restart/Power off, active sleep inhibitors and the
@@ -109,12 +130,22 @@ See [service-development.md](service-development.md) for the package format and
 
 ## 7. Uninstall
 
+### Node on the managed machine
+
 ```sh
-curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/uninstall-node.sh | sudo bash
-curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/uninstall-hub.sh | sudo bash
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/uninstall-node.sh \
+  | sudo bash
 ```
 
 The Node script stops installed Compose projects and removes the Node unit,
-binary, catalog, config, state, udev rules and `/etc/wolf`. The Hub script
-removes the Hub unit, binary, web panel, catalog, config, state and service
-user.
+binary, catalog, config, state, udev rules and `/etc/wolf`.
+
+### Hub on the server
+
+```sh
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/uninstall-hub.sh \
+  | sudo bash
+```
+
+The Hub script removes the Hub unit, binary, web panel, catalog, config, state
+and service user.

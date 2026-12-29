@@ -16,8 +16,18 @@ export function Docs() {
         <p className="kt-copy">
           Installers are downloaded from the latest GitHub release and verify release checksums.
         </p>
-        <pre className="kt-code kt-docs__code">{`curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-hub.sh \\
-  | sudo bash -s -- --listen-addr "$(tailscale ip -4):8788"`}</pre>
+        <p className="kt-copy">Hub on the server. Choose the listen address that fits your network.</p>
+        <pre className="kt-code kt-docs__code">{`# Tailscale
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-hub.sh \\
+  | sudo bash -s -- --listen-addr "$(tailscale ip -4):8788"
+
+# LAN, all interfaces
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-hub.sh \\
+  | sudo bash -s -- --listen-addr 0.0.0.0:8788
+
+# Localhost only, behind a reverse proxy or Tailscale Serve
+curl -fsSL https://github.com/jonnevuorela/kytkin/releases/latest/download/install-hub.sh \\
+  | sudo bash -s -- --listen-addr 127.0.0.1:8788`}</pre>
         <p className="kt-copy">
           The Hub installer prints a ready Node command with the real Hub URL and token.
         </p>
@@ -26,6 +36,16 @@ export function Docs() {
         <p className="kt-copy">
           Placeholder values in angle brackets are rejected. Uninstall uses the same pattern with
           <code>uninstall-hub.sh</code> and <code>uninstall-node.sh</code>.
+        </p>
+      </section>
+
+      <section className="kt-panel kt-docs__section">
+        <h2 className="kt-h2">Clients</h2>
+        <p className="kt-copy">
+          The Hub hosts the web panel at the Hub URL. Open it in a desktop or mobile browser or install
+          it as a PWA. The optional Decky plugin adds power controls, service start/stop/restart and a
+          Moonlight shortcut button to Steam Deck Game Mode. Install it from the
+          <code>kytkin-decky-v&lt;version&gt;.zip</code> release asset using Decky Loader.
         </p>
       </section>
 

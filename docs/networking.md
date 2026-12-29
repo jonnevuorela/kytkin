@@ -1,7 +1,7 @@
 # Networking
 
-Kytkin assumes ordinary IP networking. It does not bundle or require Tailscale,
-WireGuard or any other overlay.
+Kytkin uses ordinary IP networking. Run it on a LAN, WireGuard, Tailscale or
+another private network you already use.
 
 ## Connections
 
