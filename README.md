@@ -44,7 +44,7 @@ make mock
 Web builds run `pnpm install --frozen-lockfile` automatically. To build only
 the Go binaries without pnpm, run `make build-go`.
 
-`make mock` runs the Hub with a simulated Node on `http://127.0.0.1:8787` using
+`make mock` runs the Hub with a simulated Node on `http://127.0.0.1:8788` using
 token `dev` and the service catalog from `services/`. Open the web UI with:
 
 ```sh
@@ -66,18 +66,18 @@ Full instructions are in [docs/getting-started.md](docs/getting-started.md).
 Hub on a server:
 
 ```sh
-sudo scripts/install-hub.sh --listen-addr 0.0.0.0:8787
+sudo scripts/install-hub.sh --listen-addr 0.0.0.0:8788
 ```
 
 The installer generates a random token, prints it for copying, writes
 `/etc/kytkin/hub.env`, and rolls back on failure. The default listen address is
-`127.0.0.1:8787`; use a LAN or Tailscale address when the Node connects from
+`127.0.0.1:8788`; use a LAN or Tailscale address when the Node connects from
 another machine.
 
 Node on the managed machine:
 
 ```sh
-sudo scripts/install-node.sh --hub-url http://192.168.1.10:8787 --token <token>
+sudo scripts/install-node.sh --hub-url http://192.168.1.10:8788 --token <token>
 ```
 
 The Node installer validates systemd and Docker, prints the detected Node MAC

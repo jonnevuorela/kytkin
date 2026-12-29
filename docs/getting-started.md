@@ -24,14 +24,14 @@ and pass its directory to `install-hub.sh --web-dir DIR`.
 Run on the server:
 
 ```sh
-sudo scripts/install-hub.sh --listen-addr 0.0.0.0:8787
+sudo scripts/install-hub.sh --listen-addr 0.0.0.0:8788
 ```
 
 `install-hub.sh` validates all dependencies first, installs atomically and rolls
 back on failure. It generates a random access token, writes
 `/etc/kytkin/hub.env`, enables and starts `kytkin-hub`, and prints the token for
 copying to the Node and clients. The default listen address is
-`127.0.0.1:8787`; choose a LAN address such as `0.0.0.0:8787` or a Tailscale
+`127.0.0.1:8788`; choose a LAN address such as `0.0.0.0:8788` or a Tailscale
 address (`tailscale ip -4`) if other machines connect directly. Use `sudoedit
 /etc/kytkin/hub.env` for manual edits.
 
@@ -40,7 +40,7 @@ address (`tailscale ip -4`) if other machines connect directly. Use `sudoedit
 Run on the managed machine with the Hub URL and the token printed by the Hub:
 
 ```sh
-sudo scripts/install-node.sh --hub-url http://192.168.1.10:8787 --token <token>
+sudo scripts/install-node.sh --hub-url http://192.168.1.10:8788 --token <token>
 ```
 
 Without flags the script reuses `/etc/kytkin/node.env` or prompts for values on

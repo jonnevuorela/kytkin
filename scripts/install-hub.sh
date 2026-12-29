@@ -25,7 +25,7 @@ Usage: sudo scripts/install-hub.sh [options]
 Options:
   --binary PATH        kytkin-hub binary (default: bin/kytkin-hub)
   --web-dir DIR        built web panel (default: client/web/dist)
-  --listen-addr ADDR   Hub listen address (default: 127.0.0.1:8787)
+  --listen-addr ADDR   Hub listen address (default: 127.0.0.1:8788)
   --token TOKEN        use an existing access token (default: reuse or generate)
   --no-start           install and validate, but do not enable/start the service
   -h, --help           show this help
@@ -53,7 +53,7 @@ fail() { echo "error: $*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || fail "run as root: sudo $0 $*"
 [ -d /run/systemd/system ] || fail "systemd is required"
-for cmd in install cp mv rm mkdir chmod chown systemctl useradd groupadd getent id od tr mktemp cat sleep grep dirname basename; do
+for cmd in install cp mv rm mkdir chmod chown systemctl useradd groupadd getent id od tr mktemp cat sleep grep dirname basename ss; do
   command -v "$cmd" >/dev/null 2>&1 || fail "required command not found: $cmd"
 done
 
@@ -134,7 +134,7 @@ if [ -z "$LISTEN_ADDR" ]; then
   if [ -n "$existing_listen" ] && [ "$existing_listen" != "replace-with-a-long-random-token" ]; then
     LISTEN_ADDR=$existing_listen
   else
-    LISTEN_ADDR=127.0.0.1:8787
+    LISTEN_ADDR=127.0.0.1:8788
   fi
 fi
 printf '%s' "$LISTEN_ADDR" | grep -Eq '^[^:[:space:]]+:[0-9]+$' || fail "listen address must be host:port, got: $LISTEN_ADDR"
@@ -149,6 +149,17 @@ elif [ -n "$existing_token" ] && ! is_placeholder_token "$existing_token"; then
 else
   TOKEN=$(gen_token)
   TOKEN_SOURCE=generated
+fi
+
+PORT=${LISTEN_ADDR##*:}
+listeners=$(ss -H -ltnp 2>/dev/null | grep -E "[:.]${PORT}[[:space:]]" || true)
+if [ -n "$listeners" ]; then
+  other_listeners=$(printf '%s\n' "$listeners" | grep -v 'kytkin-hub' || true)
+  if [ -n "$other_listeners" ]; then
+    echo "error: port $PORT is already in use:" >&2
+    printf '%s\n' "$other_listeners" >&2
+    fail "choose another --listen-addr port or free the listener above"
+  fi
 fi
 
 BACKUP=$(mktemp -d "${TMPDIR:-/tmp}/kytkin-hub-install.XXXXXX")

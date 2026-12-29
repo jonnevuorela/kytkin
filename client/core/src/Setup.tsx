@@ -55,7 +55,7 @@ export function Setup({ initial, title = 'Connect to Kytkin Hub', message, fixed
                 inputMode="url"
                 autoComplete="url"
                 spellCheck={false}
-                placeholder="http://100.64.0.10:8787"
+                placeholder="http://100.64.0.10:8788"
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
                 required

@@ -6,9 +6,9 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/api': 'http://127.0.0.1:8787',
-      '/internal': 'http://127.0.0.1:8787',
-      '/v1': 'http://127.0.0.1:8787',
+      '/api': 'http://127.0.0.1:8788',
+      '/internal': 'http://127.0.0.1:8788',
+      '/v1': 'http://127.0.0.1:8788',
     },
   },
   build: {

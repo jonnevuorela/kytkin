@@ -141,7 +141,7 @@ services:
         </p>
         <p className="kt-copy">
           Use <code>KYTKIN_LISTEN_ADDR</code> on the Hub to choose the bind address. For example
-          <code>127.0.0.1:8787</code> behind a reverse proxy or <code>0.0.0.0:8787</code> on a trusted LAN.
+          <code>127.0.0.1:8788</code> behind a reverse proxy or <code>0.0.0.0:8788</code> on a trusted LAN.
           Streaming traffic (Moonlight/Wolf) connects directly to the managed machine and is independent of the
           Hub connection.
         </p>

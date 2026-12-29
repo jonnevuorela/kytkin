@@ -161,7 +161,7 @@ function Content() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               mustBeURL
-              placeholder="http://192.168.1.10:8787"
+              placeholder="http://192.168.1.10:8788"
             />
           </PanelSectionRow>
           <PanelSectionRow>

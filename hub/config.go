@@ -71,7 +71,7 @@ func loadEnvFile(path string) error {
 
 func loadConfig(mock bool) (config, error) {
 	cfg := config{
-		ListenAddr: env("KYTKIN_LISTEN_ADDR", "127.0.0.1:8787"),
+		ListenAddr: env("KYTKIN_LISTEN_ADDR", "127.0.0.1:8788"),
 		Token:      os.Getenv("KYTKIN_TOKEN"),
 		NodeMAC:    strings.TrimSpace(os.Getenv("KYTKIN_NODE_MAC")),
 		WolTarget:  env("KYTKIN_WOL_TARGET", "255.255.255.255:9"),

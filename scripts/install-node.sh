@@ -23,7 +23,7 @@ Usage: sudo scripts/install-node.sh [options]
 
 Options:
   --binary PATH      kytkin-node binary (default: bin/kytkin-node)
-  --hub-url URL      Kytkin Hub URL, e.g. http://192.168.1.10:8787 or http://hub.tailnet.ts.net:8787
+  --hub-url URL      Kytkin Hub URL, e.g. http://192.168.1.10:8788 or http://hub.tailnet.ts.net:8788
   --token TOKEN      access token from the Hub
   --no-start         install and validate, but do not enable/start the service
   -h, --help         show this help
@@ -125,7 +125,7 @@ if [ -n "$TOKEN" ]; then TOKEN_SOURCE=argument; else TOKEN=$existing_token; fi
 
 if [ -t 0 ]; then
   if [ -z "$HUB_URL" ] || is_placeholder_url "$HUB_URL"; then
-    read -r -p "Kytkin Hub URL (for example http://192.168.1.10:8787): " answer || true
+    read -r -p "Kytkin Hub URL (for example http://192.168.1.10:8788): " answer || true
     HUB_URL=$answer
     URL_SOURCE=prompt
   fi
