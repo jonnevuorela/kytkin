@@ -317,11 +317,40 @@ if [ "$NO_START" -eq 0 ]; then
   fi
 fi
 
+hub_host=${LISTEN_ADDR%:*}
+hub_port=${LISTEN_ADDR##*:}
+case "$hub_host" in
+  0.0.0.0|::|"[::]"|"")
+    detected=""
+    if command -v ip >/dev/null 2>&1; then
+      route_line=$(ip -4 route get 1.1.1.1 2>/dev/null | head -n 1 || true)
+      if [[ "$route_line" =~ src[[:space:]]+([0-9.]+) ]]; then
+        detected=${BASH_REMATCH[1]}
+      fi
+    fi
+    if [ -z "$detected" ] && command -v hostname >/dev/null 2>&1; then
+      for addr in $(hostname -I 2>/dev/null || true); do
+        case "$addr" in
+          *:*|127.*) continue ;;
+          *) detected=$addr; break ;;
+        esac
+      done
+    fi
+    if [ -n "$detected" ]; then
+      hub_host=$detected
+    else
+      hub_host=$(hostname 2>/dev/null || echo localhost)
+    fi
+    ;;
+esac
+HUB_URL="http://${hub_host}:${hub_port}"
+
 SUCCESS=1
 echo
 echo "Kytkin Hub installed."
 echo
 echo "Hub listen address: $LISTEN_ADDR"
+echo "Hub URL: $HUB_URL"
 if [ "$TOKEN_SOURCE" = existing ]; then
   echo "Access token (unchanged; copy to Node and clients):"
 else
@@ -341,7 +370,12 @@ case "$LISTEN_ADDR" in
     echo "Loopback only: clients on other machines cannot reach this Hub directly."
     echo "Set KYTKIN_LISTEN_ADDR in $ENV_FILE to a LAN or Tailscale address, or use a reverse proxy."
     ;;
+  0.0.0.0:*|:::*|"[::]":*)
+    echo
+    echo "Listening on all interfaces; the Node URL above uses this machine's primary address."
+    echo "If the Node reaches the Hub through Tailscale or another interface, pass that address instead."
+    ;;
 esac
 echo
 echo "On the Node machine:"
-echo "  sudo scripts/install-node.sh --hub-url http://<HUB-ADDRESS>:<PORT> --token $TOKEN"
+echo "  sudo scripts/install-node.sh --hub-url $HUB_URL --token $TOKEN"
