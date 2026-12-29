@@ -301,10 +301,10 @@ PY
     else
       fail "Steam app config is outdated (run sudo scripts/wolf-configure-steam.sh)"
     fi
-    if [ -r /etc/wolf/sway-steam.conf ] && ! grep -qE '^[[:space:]]*bar([[:space:]]|$)|waybar' /etc/wolf/sway-steam.conf && grep -q 'workspace_layout stacking' /etc/wolf/sway-steam.conf && grep -q 'fullscreen disabled' /etc/wolf/sway-steam.conf; then
-      ok "/etc/wolf/sway-steam.conf disables the Sway bar, stacks windows and keeps Steam out of fullscreen"
+    if [ -r /etc/wolf/sway-steam.conf ] && ! grep -qE '^[[:space:]]*bar([[:space:]]|$)|waybar' /etc/wolf/sway-steam.conf && grep -q 'workspace_layout stacking' /etc/wolf/sway-steam.conf && grep -q 'fullscreen disabled' /etc/wolf/sway-steam.conf && grep -q 'titlebar_padding 0' /etc/wolf/sway-steam.conf && grep -q 'font pango:monospace 0.001' /etc/wolf/sway-steam.conf; then
+      ok "/etc/wolf/sway-steam.conf hides Sway bars/title bars, stacks windows and keeps windows out of fullscreen"
     else
-      fail "/etc/wolf/sway-steam.conf missing, starts a Sway bar or lacks stacking/fullscreen rules (run sudo scripts/install-wolf.sh or wolf-configure-steam.sh)"
+      fail "/etc/wolf/sway-steam.conf missing or outdated (run sudo scripts/install-wolf.sh or wolf-configure-steam.sh)"
     fi
     if [ -x /etc/wolf/kytkin-sway-watch.py ]; then
       ok "/etc/wolf/kytkin-sway-watch.py is installed"

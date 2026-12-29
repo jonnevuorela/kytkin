@@ -70,11 +70,12 @@ mounted. `scripts/wolf-configure-steam.sh` adds a direct **Steam** app with:
 - `RUN_SWAY=true` and `STEAM_STARTUP_FLAGS=-bigpicture` — big picture UI in a
   Sway session
 - `/etc/wolf/sway-steam.conf` mounted as `/cfg/sway/config` — copies of the
-  image config with the Waybar/Sway bar removed, `workspace_layout stacking`
-  and fullscreen disabled, so a game covers Steam instead of hiding under a
-  fullscreen Steam Big Picture window. `Alt+Tab` / `Alt+Shift+Tab` (or
-  `F13`/`F14` mapped in the Deck's Moonlight Steam Input layout) cycle stacked
-  windows.
+  image config with the Waybar/Sway bar removed, `workspace_layout stacking`,
+  fullscreen disabled and Sway's stacked title bars shrunk to an invisible 1px
+  strip, so a game covers Steam instead of hiding under a fullscreen Steam Big
+  Picture window and stacked windows use the full workspace height. `Alt+Tab` /
+  `Alt+Shift+Tab` (or `F13`/`F14` mapped in the Deck's Moonlight Steam Input
+  layout) cycle stacked windows.
 - `/etc/wolf/kytkin-sway-watch.py` mounted at
   `/usr/local/bin/kytkin-sway-watch` — focuses a newly launched game window and
   refocuses Steam automatically when the game exits

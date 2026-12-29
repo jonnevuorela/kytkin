@@ -265,9 +265,11 @@ From the PWA or Decky:
 - **Esc / Select hold**: hold Esc (keyboard) or Select (gamepad) on the gaming
   PC for 3 seconds to leave STREAM locally.
 - **Stacked Steam + game**: the direct Steam app uses Sway's stacking layout
-  with fullscreen disabled, so a launched game covers Steam full-workspace
-  instead of tiling beside it or being hidden under a fullscreen Steam window.
-  Cycle windows with **Alt+Tab / Alt+Shift+Tab**. For controller-only cycling,
+  with fullscreen disabled and Sway's stacked title bars shrunk to an
+  invisible 1px strip, so a launched game covers Steam full-workspace instead
+  of tiling beside it, hiding under a fullscreen Steam window or losing space
+  to title bars. Cycle windows with **Alt+Tab / Alt+Shift+Tab**. For
+  controller-only cycling,
   map back paddles to **F13/F14** (keyboard keys) in the Moonlight shortcut's
   Steam Input layout on the Deck. When a game exits, Kytkin's Sway helper
   focuses Steam again.
