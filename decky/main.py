@@ -433,6 +433,10 @@ class Plugin:
             return {"ok": False, "error": str(err)}
         return {"ok": True}
 
+    async def get_version(self) -> str:
+        """Return the installed Kytkin plugin version."""
+        return _plugin_version()
+
     async def check_update(self) -> dict[str, Any]:
         """Return the newest Kytkin release and compare its Decky asset to this plugin."""
         return await asyncio.to_thread(_find_update)

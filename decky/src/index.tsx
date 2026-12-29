@@ -54,6 +54,7 @@ const launchMoonlight = callable<[], MoonlightResult>('launch_moonlight');
 const checkUpdate = callable<[], UpdateResult>('check_update');
 const downloadUpdate = callable<[string, string], DownloadResult>('download_update');
 const openUpdatePage = callable<[string], MoonlightResult>('open_update_page');
+const getPluginVersion = callable<[], string>('get_version');
 
 async function installPluginViaLoader(artifact: string, version: string, hash: string): Promise<void> {
   const backend = window.DeckyBackend;
@@ -379,6 +380,7 @@ const STYLES = `
 .k-alert-warn { border-color: rgba(240, 162, 74, 0.4); background: rgba(240, 162, 74, 0.11); color: #ffe5c4; }
 .k-alert-ok { border-color: rgba(99, 209, 154, 0.42); background: rgba(99, 209, 154, 0.11); color: #d8f8e8; }
 .k-code { display: block; margin-top: 4px; padding: 7px 9px; border-radius: 7px; background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 255, 255, 0.08); font-family: ui-monospace, monospace; font-size: 12px; color: var(--k-text); overflow-wrap: anywhere; user-select: text; }
+.k-version { margin: 14px 0 4px; text-align: center; font-size: 10.5px; font-weight: 500; letter-spacing: 0.08em; color: rgba(232, 241, 250, 0.3); user-select: text; }
 @keyframes k-spin { to { transform: rotate(360deg); } }
 @keyframes k-scan { 0% { transform: translateX(-120%); } 100% { transform: translateX(330%); } }
 @media (prefers-reduced-motion: reduce) {
@@ -450,6 +452,7 @@ function Content() {
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [updateBusy, setUpdateBusy] = useState(false);
   const [updateText, setUpdateText] = useState('Check GitHub releases for a newer plugin.');
+  const [pluginVersion, setPluginVersion] = useState<string | null>(null);
 
   const refresh = useCallback(async (current: ClientConfig) => {
     try {
@@ -462,6 +465,18 @@ function Content() {
       if (statusCode === 401) setConnection('auth_error');
       else setConnection('offline');
     }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getPluginVersion()
+      .then((version) => {
+        if (!cancelled) setPluginVersion(version);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(
@@ -681,6 +696,7 @@ function Content() {
             </PanelSectionRow>
           )}
         </PanelSection>
+        {pluginVersion && <div className="k-version">Kytkin v{pluginVersion}</div>}
       </div>
     );
   }
@@ -911,6 +927,7 @@ function Content() {
           />
         </PanelSectionRow>
       </PanelSection>
+      {pluginVersion && <div className="k-version">Kytkin v{pluginVersion}</div>}
     </div>
   );
 }
