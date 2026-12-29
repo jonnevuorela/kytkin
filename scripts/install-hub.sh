@@ -99,11 +99,15 @@ release_base_for() {
 }
 
 download_file() {
-  local url=$1 dest=$2
+  local url=$1 dest=$2 fetch nonce="$RANDOM$RANDOM"
+  case "$url" in
+    *\?*) fetch="${url}&kytkin_cb=${nonce}" ;;
+    *) fetch="${url}?kytkin_cb=${nonce}" ;;
+  esac
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL --retry 2 -o "$dest" "$url" || fail "download failed: $url"
+    curl -fsSL --retry 2 -o "$dest" "$fetch" || fail "download failed: $url"
   elif command -v wget >/dev/null 2>&1; then
-    wget -qO "$dest" "$url" || fail "download failed: $url"
+    wget -qO "$dest" "$fetch" || fail "download failed: $url"
   else
     fail "curl or wget is required to download release assets"
   fi

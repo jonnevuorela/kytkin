@@ -34,7 +34,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" out/* --clobber
-          else
-            gh release create "$TAG" out/* --title "Kytkin ${TAG}" --generate-notes
+            echo "error: release $TAG already exists. Use a new version tag instead of overwriting assets." >&2
+            exit 1
           fi
+          gh release create "$TAG" out/* --title "Kytkin ${TAG}" --generate-notes
