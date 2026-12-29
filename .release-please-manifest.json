@@ -1,10 +1,10 @@
 {
-  "protocol": "0.1.0",
-  "wol": "0.1.0",
-  "client": "0.1.0",
-  "decky": "0.1.0",
-  "deploy": "0.1.0",
-  "servicespec": "0.1.0",
-  "hub": "0.1.0",
-  "node": "0.1.0"
+  "protocol": "0.2.0",
+  "wol": "0.2.0",
+  "client": "0.2.0",
+  "decky": "0.2.0",
+  "deploy": "0.2.0",
+  "servicespec": "0.2.0",
+  "hub": "0.2.0",
+  "node": "0.2.0"
 }
