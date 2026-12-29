@@ -19,8 +19,16 @@ export function Setup({ initial, title = 'Connect to Kytkin Hub', message, fixed
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const url = (fixedUrl ?? baseUrl).trim().replace(/\/+$/, '');
+    if (/[<>]/.test(url) || url.includes('HUB-ADDRESS') || url.includes('HUB-URL')) {
+      setError('Replace the <...> placeholder with the real Hub URL.');
+      return;
+    }
     if (!/^https?:\/\/\S+$/i.test(url)) {
       setError('Enter a full http:// or https:// URL.');
+      return;
+    }
+    if (/[<>]/.test(token) || token.includes('TOKEN')) {
+      setError('Replace the <TOKEN> placeholder with the real access token.');
       return;
     }
     if (!token.trim()) {
@@ -55,7 +63,7 @@ export function Setup({ initial, title = 'Connect to Kytkin Hub', message, fixed
                 inputMode="url"
                 autoComplete="url"
                 spellCheck={false}
-                placeholder="http://100.64.0.10:8788"
+                placeholder="http://<HUB-ADDRESS>:8788"
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
                 required

@@ -74,10 +74,11 @@ The installer generates a random token, prints it for copying, writes
 `127.0.0.1:8788`; use a LAN or Tailscale address when the Node connects from
 another machine.
 
-Node on the managed machine:
+Node on the managed machine — copy the complete ready command printed by
+`install-hub.sh`; these placeholders are rejected if pasted unchanged:
 
 ```sh
-sudo scripts/install-node.sh --hub-url http://192.168.1.10:8788 --token <token>
+sudo scripts/install-node.sh --hub-url http://<HUB-ADDRESS>:8788 --token <TOKEN>
 ```
 
 The Node installer validates systemd and Docker, prints the detected Node MAC

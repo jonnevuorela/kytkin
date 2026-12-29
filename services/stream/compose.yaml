@@ -10,8 +10,8 @@ x-kytkin:
     - key: WOLF_STEAM_LIBRARY
       label: Steam library
       type: path
-      description: Host Steam directory containing steamapps (for example /home/alice/.local/share/Steam)
-      required: true
+      default: ~/.steam/steam
+      description: Host Steam directory containing steamapps. Defaults to ~/.steam/steam; the host hook resolves ~ and falls back to ~/.local/share/Steam.
     - key: WOLF_RENDER_NODE
       label: GPU render node
       default: /dev/dri/renderD128

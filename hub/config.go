@@ -29,7 +29,7 @@ var placeholderTokens = []string{
 
 func isPlaceholderToken(token string) bool {
 	lower := strings.ToLower(strings.TrimSpace(token))
-	if lower == "" {
+	if lower == "" || strings.ContainsAny(lower, "<>") {
 		return true
 	}
 	for _, marker := range placeholderTokens {
@@ -83,6 +83,9 @@ func loadConfig(mock bool) (config, error) {
 	}
 	if isPlaceholderToken(cfg.Token) {
 		return cfg, fmt.Errorf("KYTKIN_TOKEN is missing or still a placeholder; run install-hub.sh or set a random token")
+	}
+	if strings.ContainsAny(cfg.ListenAddr, "<>") {
+		return cfg, fmt.Errorf("KYTKIN_LISTEN_ADDR contains a placeholder; use a real address:port")
 	}
 	if _, _, err := net.SplitHostPort(cfg.ListenAddr); err != nil {
 		return cfg, fmt.Errorf("KYTKIN_LISTEN_ADDR must be host:port: %w", err)

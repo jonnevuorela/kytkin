@@ -37,16 +37,19 @@ address (`tailscale ip -4`) if other machines connect directly. Use `sudoedit
 
 ## 3. Install the Node
 
-Run on the managed machine with the Hub URL and the token printed by the Hub:
+Run on the managed machine using the ready command printed at the end of
+`install-hub.sh`:
 
 ```sh
-sudo scripts/install-node.sh --hub-url http://192.168.1.10:8788 --token <token>
+sudo scripts/install-node.sh --hub-url http://<HUB-ADDRESS>:8788 --token <TOKEN>
 ```
 
-Without flags the script reuses `/etc/kytkin/node.env` or prompts for values on
-a terminal. It validates systemd, Docker and the Compose plugin, rolls back on
-failure, prints the detected Node interface and MAC, and enables/starts the
-service. Give the MAC to the Hub by setting `KYTKIN_NODE_MAC` with `sudoedit
+Copy the real URL and token from the Hub installer output. Values containing
+`<...>` placeholders are rejected before any changes are made. Without flags
+the script reuses `/etc/kytkin/node.env` or prompts for values on a terminal.
+It validates systemd, Docker and the Compose plugin, rolls back on failure,
+prints the detected Node interface and MAC, and enables/starts the service.
+Give the MAC to the Hub by setting `KYTKIN_NODE_MAC` with `sudoedit
 /etc/kytkin/hub.env`, or let the Hub learn it automatically from the Node's
 first check-in.
 
@@ -73,7 +76,7 @@ and set the Environment values:
 
 | Value | Purpose |
 | --- | --- |
-| `WOLF_STEAM_LIBRARY` | Host Steam directory containing `steamapps` |
+| `WOLF_STEAM_LIBRARY` | Host Steam directory containing `steamapps`; defaults to `~/.steam/steam` (resolved by the host hook, fallback `~/.local/share/Steam`) |
 | `WOLF_RENDER_NODE` | GPU render node, usually `/dev/dri/renderD128` |
 | `WOLF_IMAGE_TAG` | Wolf image tag, e.g. `stable` |
 | `KYTKIN_WOLF_HOSTNAME_PREFIX` | Container hostname prefix, default `kytkin` |

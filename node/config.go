@@ -31,7 +31,7 @@ var placeholderTokens = []string{
 
 func isPlaceholderToken(token string) bool {
 	lower := strings.ToLower(strings.TrimSpace(token))
-	if lower == "" {
+	if lower == "" || strings.ContainsAny(lower, "<>") {
 		return true
 	}
 	for _, marker := range placeholderTokens {
@@ -85,13 +85,16 @@ func loadConfig() (config, error) {
 	if cfg.HubURL == "" {
 		return cfg, errors.New("KYTKIN_HUB_URL is required")
 	}
+	if strings.ContainsAny(cfg.HubURL, "<>") {
+		return cfg, fmt.Errorf("KYTKIN_HUB_URL contains a placeholder; copy the ready command printed by install-hub.sh")
+	}
 	u, err := url.Parse(cfg.HubURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return cfg, fmt.Errorf("KYTKIN_HUB_URL must be an http:// or https:// URL")
 	}
 	lowerURL := strings.ToLower(cfg.HubURL)
-	if strings.Contains(lowerURL, "example.lan") || strings.Contains(lowerURL, "replace-with") {
-		return cfg, fmt.Errorf("KYTKIN_HUB_URL is still a placeholder; set the Hub's real URL")
+	if strings.Contains(lowerURL, "example.lan") || strings.Contains(lowerURL, "replace-with") || strings.Contains(lowerURL, "hub-address") || strings.Contains(lowerURL, "hub-url") {
+		return cfg, fmt.Errorf("KYTKIN_HUB_URL is still a placeholder; copy the ready command printed by install-hub.sh")
 	}
 	if isPlaceholderToken(cfg.Token) {
 		return cfg, errors.New("KYTKIN_TOKEN is missing or still a placeholder")

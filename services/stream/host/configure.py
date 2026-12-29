@@ -127,26 +127,76 @@ def sanitize_hostname(value: str) -> str:
     return (cleaned or "kytkin")[:55]
 
 
-def steam_library_path(env: dict[str, str], home: Path) -> Path | None:
-    raw = env.get("WOLF_STEAM_LIBRARY", "").strip()
-    if raw:
-        p = Path(raw)
-        if (p / "steamapps").is_dir():
-            return p
-        if p.name == "steamapps" and p.is_dir():
-            return p.parent
-        return None
-    candidates = [home / ".local/share/Steam", home / ".steam/steam"]
-    for c in candidates:
-        if (c / "steamapps").is_dir():
-            return c
+def update_env_file(path: str | None, key: str, value: str) -> None:
+    if not path or not os.path.isfile(path):
+        return
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    found = False
+    out: list[str] = []
+    for line in lines:
+        if line.strip().startswith(key + "="):
+            out.append(f"{key}={value}")
+            found = True
+        else:
+            out.append(line)
+    if not found:
+        out.append(f"{key}={value}")
+    tmp = path + ".tmp"
+    Path(tmp).write_text("\n".join(out) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def steam_candidate_ok(p: Path) -> Path | None:
+    if (p / "steamapps").is_dir():
+        return p
+    if p.name == "steamapps" and p.is_dir():
+        return p.parent
+    if (p / "steam" / "steamapps").is_dir():
+        return p / "steam"
     return None
 
 
-def steam_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
-    root = steam_library_path(env, home)
+def steam_library_path(env: dict[str, str], home: Path) -> tuple[Path | None, bool]:
+    raw = env.get("WOLF_STEAM_LIBRARY", "").strip()
+    resolved_from_default = False
+    if raw:
+        if raw == "~":
+            expanded = str(home)
+        elif raw.startswith("~/"):
+            expanded = str(home / raw[2:])
+        else:
+            expanded = raw
+        found = steam_candidate_ok(Path(expanded))
+        if found is not None:
+            try:
+                found = found.resolve()
+            except OSError:
+                pass
+            return found, (str(found) != raw)
+        # A default-like tilde path can fall back to the real Steam location below.
+        if raw.startswith("~") or raw in (".steam/steam", ".steam"):
+            resolved_from_default = True
+        else:
+            return None, False
+    candidates = [home / ".steam/steam", home / ".local/share/Steam", home / ".steam"]
+    for c in candidates:
+        found = steam_candidate_ok(c)
+        if found is not None:
+            try:
+                found = found.resolve()
+            except OSError:
+                pass
+            return found, resolved_from_default or raw.startswith("~") or not raw
+    return None, False
+
+
+def steam_app(env: dict[str, str], home: Path, prefix: str, env_file: str | None = None) -> dict | None:
+    root, should_update_env = steam_library_path(env, home)
     if not root or not (root / "steamapps").is_dir():
         return None
+    if should_update_env and env_file:
+        update_env_file(env_file, "WOLF_STEAM_LIBRARY", str(root))
+        env["WOLF_STEAM_LIBRARY"] = str(root)
     mounts: list[str] = []
     add_mount(mounts, root / "steamapps", "/home/retro/.local/share/Steam/steamapps")
     for sub in ("config", "userdata"):
@@ -319,11 +369,15 @@ def update_config(block: str) -> None:
 
 
 def main() -> int:
-    env = read_env(sys.argv[1] if len(sys.argv) > 1 else None)
+    env_file = sys.argv[1] if len(sys.argv) > 1 else None
+    env = read_env(env_file)
     home = find_host_home()
     prefix = sanitize_hostname(env.get("KYTKIN_WOLF_HOSTNAME_PREFIX", "kytkin"))
     apps = []
-    for builder in (steam_app, lutris_app, heroic_app):
+    steam = steam_app(env, home, prefix, env_file)
+    if steam:
+        apps.append(steam)
+    for builder in (lutris_app, heroic_app):
         app = builder(env, home, prefix)
         if app:
             apps.append(app)

@@ -23,10 +23,13 @@ Usage: sudo scripts/install-node.sh [options]
 
 Options:
   --binary PATH      kytkin-node binary (default: bin/kytkin-node)
-  --hub-url URL      Kytkin Hub URL, e.g. http://192.168.1.10:8788 or http://hub.tailnet.ts.net:8788
+  --hub-url URL      Kytkin Hub URL, e.g. http://<HUB-ADDRESS>:8788
   --token TOKEN      access token from the Hub
   --no-start         install and validate, but do not enable/start the service
   -h, --help         show this help
+
+Copy the ready command printed by install-hub.sh. Any value containing a
+<...> placeholder is rejected instead of being installed.
 
 If --hub-url or --token is omitted, the script reuses valid values from
 /etc/kytkin/node.env or prompts for them on a terminal. A failed install
@@ -75,13 +78,13 @@ done
 
 is_placeholder_token() {
   case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
-    ""|*replace-with*|*change-me*|*changeme*|*example-token*|*your-token*|*dev-token*) return 0 ;;
+    ""|*"<"*|*">"*|*replace-with*|*change-me*|*changeme*|*example-token*|*your-token*|*dev-token*|*placeholder*|*hub-address*|*hub-url*) return 0 ;;
     *) return 1 ;;
   esac
 }
 is_placeholder_url() {
   case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
-    *example.lan*|*replace-with*) return 0 ;;
+    *"<"*|*">"*|*example.lan*|*replace-with*|*placeholder*|*hub-address*|*hub-url*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -125,7 +128,7 @@ if [ -n "$TOKEN" ]; then TOKEN_SOURCE=argument; else TOKEN=$existing_token; fi
 
 if [ -t 0 ]; then
   if [ -z "$HUB_URL" ] || is_placeholder_url "$HUB_URL"; then
-    read -r -p "Kytkin Hub URL (for example http://192.168.1.10:8788): " answer || true
+    read -r -p "Kytkin Hub URL (for example http://<HUB-ADDRESS>:8788): " answer || true
     HUB_URL=$answer
     URL_SOURCE=prompt
   fi
@@ -137,9 +140,13 @@ if [ -t 0 ]; then
   fi
 fi
 HUB_URL=${HUB_URL%/}
+if is_placeholder_url "$HUB_URL"; then
+  fail "KYTKIN_HUB_URL contains a <...> placeholder or example value; copy the ready command printed at the end of install-hub.sh"
+fi
 printf '%s' "$HUB_URL" | grep -Eq '^https?://[^[:space:]]+$' || fail "KYTKIN_HUB_URL must be an http:// or https:// URL (use --hub-url or edit /etc/kytkin/node.env with sudoedit)"
-is_placeholder_url "$HUB_URL" && fail "KYTKIN_HUB_URL is still a placeholder; pass --hub-url with the real Hub address"
-is_placeholder_token "$TOKEN" && fail "KYTKIN_TOKEN is missing; pass --token with the token printed by install-hub.sh"
+if is_placeholder_token "$TOKEN"; then
+  fail "KYTKIN_TOKEN is missing or contains a <...> placeholder; copy the ready command printed at the end of install-hub.sh"
+fi
 [ "${#TOKEN}" -ge 16 ] || fail "KYTKIN_TOKEN is too short"
 
 MAC=""

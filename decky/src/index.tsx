@@ -124,6 +124,10 @@ function Content() {
 
   const saveConnection = () => {
     const base = url.trim().replace(/\/+$/, '');
+    if (/[<>]/.test(base) || /[<>]/.test(token)) {
+      setError('Replace the <...> placeholders with the real Hub URL and token.');
+      return;
+    }
     if (!/^https?:\/\/\S+$/i.test(base) || !token.trim()) {
       setError('Enter a full Hub URL and access token.');
       return;
@@ -161,7 +165,7 @@ function Content() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               mustBeURL
-              placeholder="http://192.168.1.10:8788"
+              placeholder="http://<HUB-ADDRESS>:8788"
             />
           </PanelSectionRow>
           <PanelSectionRow>

@@ -80,13 +80,13 @@ done
 
 is_placeholder_token() {
   case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
-    ""|*replace-with*|*change-me*|*changeme*|*example-token*|*your-token*|*dev-token*) return 0 ;;
+    ""|*"<"*|*">"*|*replace-with*|*change-me*|*changeme*|*example-token*|*your-token*|*dev-token*|*placeholder*|*hub-address*|*hub-url*) return 0 ;;
     *) return 1 ;;
   esac
 }
 is_placeholder_url() {
   case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
-    *example.lan*|*replace-with*) return 0 ;;
+    *"<"*|*">"*|*example.lan*|*replace-with*|*placeholder*|*hub-address*|*hub-url*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -137,11 +137,14 @@ if [ -z "$LISTEN_ADDR" ]; then
     LISTEN_ADDR=127.0.0.1:8788
   fi
 fi
+if is_placeholder_url "$LISTEN_ADDR"; then
+  fail "listen address contains a placeholder ($LISTEN_ADDR); use a real address:port such as 127.0.0.1:8788 or \$(tailscale ip -4):8788"
+fi
 printf '%s' "$LISTEN_ADDR" | grep -Eq '^[^:[:space:]]+:[0-9]+$' || fail "listen address must be host:port, got: $LISTEN_ADDR"
 
 TOKEN_SOURCE=existing
 if [ -n "$TOKEN" ]; then
-  is_placeholder_token "$TOKEN" && fail "--token is empty or a placeholder"
+  is_placeholder_token "$TOKEN" && fail "--token is a placeholder; use the generated token or copy the full command from the Hub output"
   [ "${#TOKEN}" -ge 16 ] || fail "--token must be at least 16 characters"
   TOKEN_SOURCE=argument
 elif [ -n "$existing_token" ] && ! is_placeholder_token "$existing_token"; then
@@ -377,5 +380,5 @@ case "$LISTEN_ADDR" in
     ;;
 esac
 echo
-echo "On the Node machine:"
+echo "Copy this ready command to the Node machine:"
 echo "  sudo scripts/install-node.sh --hub-url $HUB_URL --token $TOKEN"
