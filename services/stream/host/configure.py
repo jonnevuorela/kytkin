@@ -315,6 +315,9 @@ def lutris_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
     uid, gid = host_uid_gid(home)
     mounts: list[str] = []
     add_home_parents(mounts, LUTRIS_DIR, uid, gid)
+    lutris_python = LUTRIS_DIR / "python"
+    if lutris_python.is_dir():
+        add_mount(mounts, lutris_python, "/opt/kytkin/lutris-python", "ro")
     mapping = [
         (home / ".local/share/lutris", "/home/retro/.local/share/lutris"),
         (home / ".config/lutris", "/home/retro/.config/lutris"),
@@ -340,6 +343,7 @@ def lutris_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
         "devices": [],
         "env": [
             "RUN_SWAY=true",
+            "PYTHONPATH=/opt/kytkin/lutris-python",
             "GOW_REQUIRED_DEVICES=/dev/input/* /dev/dri/* /dev/nvidia*",
         ],
         "base": base_json(
