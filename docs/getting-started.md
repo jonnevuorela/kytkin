@@ -137,8 +137,9 @@ field on the Stream card, then press **Complete login**.
 The Stream package configures NetworkManager connectivity checking in the Epic
 container so the launcher reports online and cloud saves work. Lutris uses its
 gamepad UI. Epic Games and Heroic are desktop launchers, so the Stream package
-runs a small gamepad bridge in their Sway session. The left stick and D-pad move
-the pointer, A clicks, B sends Escape and Y or Start sends Enter. Use **Kill Wolf
+runs a small gamepad bridge in their Sway session. While the launcher window is
+focused, the left stick and D-pad move the pointer, A clicks, B sends Escape and
+Y or Start sends Enter. The bridge pauses when a game window takes focus. Use **Kill Wolf
 apps** on the Stream card or in the Decky plugin to force-stop and remove all
 Wolf app containers if a game or launcher is left running.
 

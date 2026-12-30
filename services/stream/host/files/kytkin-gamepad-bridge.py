@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import ctypes
 import glob
+import json
 import os
 import select
 import struct
+import subprocess
 import time
 
 EV_KEY = 1
@@ -95,6 +97,9 @@ class Bridge:
         self.hat_x = 0
         self.hat_y = 0
         self.hat_keys: set[str] = set()
+        self.pressed_buttons: set[int] = set()
+        self.target = os.environ.get("KYTKIN_GAMEPAD_BRIDGE_WINDOW", "")
+        self.focused = True
 
     def open_display(self) -> bool:
         if self.display:
@@ -146,16 +151,64 @@ class Bridge:
         for name in self.hat_keys:
             self.set_key(name, False)
         self.hat_keys.clear()
+        for number in self.pressed_buttons:
+            self.xtst.XTestFakeButtonEvent(self.display, number, 0, 0)
+        self.pressed_buttons.clear()
         self.stick_x = self.stick_y = 0
         self.hat_x = self.hat_y = 0
         self.flush()
 
+    def launcher_focused(self) -> bool:
+        if not self.target:
+            return True
+        try:
+            result = subprocess.run(
+                ["swaymsg", "-t", "get_tree", "-r"],
+                capture_output=True,
+                timeout=1.0,
+                check=True,
+            )
+            tree = json.loads(result.stdout.decode("utf-8"))
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return False
+        needle = "".join(ch for ch in self.target.lower() if ch.isalnum())
+        found = False
+
+        def walk(node: dict) -> None:
+            nonlocal found
+            if found:
+                return
+            if node.get("type") == "con" and node.get("focused"):
+                props = node.get("window_properties") or {}
+                text = " ".join(
+                    str(value or "")
+                    for value in (
+                        node.get("app_id"),
+                        props.get("class"),
+                        props.get("instance"),
+                        node.get("name"),
+                    )
+                )
+                normalized = "".join(ch for ch in text.lower() if ch.isalnum())
+                if needle and needle in normalized:
+                    found = True
+                    return
+            for child in node.get("nodes", []) + node.get("floating_nodes", []):
+                walk(child)
+
+        walk(tree)
+        return found
+
     def mouse_button(self, number: int, pressed: bool) -> None:
         self.xtst.XTestFakeButtonEvent(self.display, number, 1 if pressed else 0, 0)
+        if pressed:
+            self.pressed_buttons.add(number)
+        else:
+            self.pressed_buttons.discard(number)
         self.flush()
 
     def handle_key(self, code: int, value: int) -> None:
-        if value == 2 or self.mode != "1":
+        if value == 2 or self.mode != "1" or not self.focused:
             return
         pressed = value == 1
         if code == BTN_SOUTH:
@@ -168,6 +221,8 @@ class Bridge:
             self.tap_key("Return")
 
     def handle_abs(self, code: int, value: int) -> None:
+        if not self.focused:
+            return
         if code == ABS_X:
             self.stick_x = value
         elif code == ABS_Y:
@@ -182,7 +237,7 @@ class Bridge:
                 self.update_hat_keys()
 
     def tick(self) -> None:
-        if not self.display or self.mode == "lutris":
+        if not self.display or self.mode == "lutris" or not self.focused:
             return
         dx = 0.0
         dy = 0.0
@@ -206,10 +261,19 @@ def main() -> int:
     x11, xtst = load_x11()
     bridge = Bridge(x11, xtst, mode)
     fd = -1
+    last_focus_check = 0.0
     while True:
         if not bridge.open_display():
             time.sleep(0.5)
             continue
+        now = time.monotonic()
+        if now - last_focus_check >= 0.4:
+            last_focus_check = now
+            focused = bridge.launcher_focused()
+            if focused != bridge.focused:
+                if bridge.focused:
+                    bridge.reset_input()
+                bridge.focused = focused
         if fd < 0:
             node = find_joystick()
             if not node:

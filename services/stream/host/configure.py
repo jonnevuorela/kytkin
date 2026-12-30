@@ -352,6 +352,7 @@ def lutris_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
             "RUN_SWAY=true",
             "PYTHONPATH=/opt/kytkin/lutris-python",
             "KYTKIN_GAMEPAD_BRIDGE=lutris",
+            "KYTKIN_GAMEPAD_BRIDGE_WINDOW=lutrisgamepadui",
             "GDK_BACKEND=x11",
             "ELECTRON_OZONE_PLATFORM_HINT=x11",
             "GOW_REQUIRED_DEVICES=/dev/input/* /dev/dri/* /dev/nvidia*",
@@ -389,6 +390,7 @@ def heroic_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
         "env": [
             "RUN_SWAY=true",
             "KYTKIN_GAMEPAD_BRIDGE=1",
+            "KYTKIN_GAMEPAD_BRIDGE_WINDOW=heroic",
             "GDK_BACKEND=x11",
             "ELECTRON_OZONE_PLATFORM_HINT=x11",
             "GOW_REQUIRED_DEVICES=/dev/input/* /dev/dri/* /dev/nvidia*",
@@ -443,6 +445,7 @@ def epic_app(env: dict[str, str], home: Path, prefix: str) -> dict | None:
             "RUN_SWAY=true",
             "APPIMAGE_EXTRACT_AND_RUN=1",
             "KYTKIN_GAMEPAD_BRIDGE=1",
+            "KYTKIN_GAMEPAD_BRIDGE_WINDOW=epicgameslauncher",
             "GDK_BACKEND=x11",
             "GOW_REQUIRED_DEVICES=/dev/uinput /dev/input/* /dev/dri/* /dev/nvidia*",
         ],
