@@ -1,5 +1,7 @@
 # Contributing
 
+Coding agents should also read [AGENTS.md](AGENTS.md) for the service package and live deployment workflow.
+
 ## Commits
 
 - Use the imperative mood with a short subject line: `state: reject stale state versions`.
